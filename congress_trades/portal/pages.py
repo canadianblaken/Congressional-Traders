@@ -295,6 +295,8 @@ def report_page(name: str, q: dict) -> str:
     if _refresh["running"]:
         body += ('<p class="note">A refresh is running, so these numbers are the '
                  'pre-refresh state until it commits.</p>')
+    if name == "alerts" and rc == 1:
+        rc = 0  # exit 1 = quiet day, a cron signal, not a failure
     if rc != 0 and not out.strip():
         return body + '<div class="err">The command produced nothing and exited non-zero.</div>'
     if rc != 0:
