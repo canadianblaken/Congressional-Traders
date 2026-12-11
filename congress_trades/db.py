@@ -629,7 +629,12 @@ def all_profiles(conn: sqlite3.Connection) -> dict[str, dict]:
 
 
 def profile(conn: sqlite3.Connection, ticker: str) -> dict | None:
-    r = conn.execute("SELECT * FROM ticker_profiles WHERE ticker = ?", (ticker,)).fetchone()
+    """The stored row (any status), or None. A database from before this table
+    existed, opened read-only by the portal, has no table yet: that is None too."""
+    try:
+        r = conn.execute("SELECT * FROM ticker_profiles WHERE ticker = ?", (ticker,)).fetchone()
+    except sqlite3.OperationalError:
+        return None
     return dict(r) if r else None
 
 

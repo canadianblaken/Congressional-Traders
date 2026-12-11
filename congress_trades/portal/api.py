@@ -343,7 +343,7 @@ def api_ticker(sym: str, q: dict, allow_fetch: bool = True) -> dict:
         r["alpha"] = scorecard.alpha(r["tx_type"], r["ret_90"], r["bench_90"])
         r["lag_days"] = _lag_days(r["tx_date"], r["disclosed"])
     if prof is None and allow_fetch:
-        prof = profiles.fetch_one(CONFIG, sym)
+        prof = profiles.fetch_one(CONFIG, sym, quick=True)
     profile = ({"title": prof.get("wiki_title", ""), "url": prof.get("wiki_url", ""),
                 "extract": prof.get("extract", "")}
                if prof and prof.get("status") == "ok" else None)

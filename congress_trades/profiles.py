@@ -38,6 +38,9 @@ log = logging.getLogger("congress_trades.profiles")
 SPARQL_URL = "https://query.wikidata.org/sparql"
 TIMEOUT = 60
 BATCH = 150
+QUICK_TIMEOUT = 8          # the portal's on-the-spot lookup: one try, this long
+RECENT_FAIL = 600          # ...and a ticker that just failed is left alone this long
+_failed: dict[str, float] = {}
 MAX_EXTRACT = 600
 
 # Wikidata items for the exchanges US filings trade on. OTC is here because most
@@ -61,35 +64,48 @@ class LookupFailed(Exception):
 
 
 def sparql_query(tickers: list[str]) -> str:
+    """Current listings only. A listing with an end date (P582), on a company that
+    was dissolved (P576), or ranked deprecated is history, and symbols get reused:
+    GEM was Gemalto on Nasdaq before it was an emerging-markets ETF."""
     # json.dumps yields a double-quoted literal with \" and \\ escaped, which is
     # also a valid SPARQL string literal.
     values = " ".join(json.dumps(t) for t in tickers)
     return f"""SELECT ?sym ?ex ?article WHERE {{
   VALUES ?sym {{ {values} }}
   ?item p:P414 ?st .
-  ?st pq:P249 ?sym ; ps:P414 ?ex .
+  ?st pq:P249 ?sym ; ps:P414 ?ex ; wikibase:rank ?rank .
+  FILTER(?rank != wikibase:DeprecatedRank)
+  FILTER NOT EXISTS {{ ?st pq:P582 ?ended }}
+  FILTER NOT EXISTS {{ ?item wdt:P576 ?dissolved }}
   ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> .
 }}"""
 
 
+def _all_words(s: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", (s or "").lower().replace("&", " and ")))
+
+
 def _words(s: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9]+", (s or "").lower().replace("&", " and "))
-            if w not in _GENERIC}
+    return _all_words(s) - _GENERIC
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    return len(a & b) / len(a | b) if a and b else 0.0
 
 
 def _closest(titles: set[str], company: str) -> str | None:
-    """The one title sharing the most words with the SEC's registrant name, or
-    None when no title shares any, or two tie for the best."""
-    want = _words(company)
-    if not want:
+    """The one title closest to the SEC's registrant name: most distinctive words
+    shared first, then the whole name including "Inc."/"Corporation" (so "Broadcom
+    Inc." prefers "Broadcom" over "Broadcom Corporation"). None when no title
+    shares a distinctive word, or two still tie."""
+    if not _words(company):
         return None
-    def score(t: str) -> float:
-        have = _words(t)
-        return len(have & want) / len(have | want) if have else 0.0
-    ranked = sorted(((score(t), t) for t in titles), reverse=True)
-    if ranked[0][0] == 0 or (len(ranked) > 1 and ranked[0][0] == ranked[1][0]):
+    ranked = sorted(((_jaccard(_words(t), _words(company)),
+                      _jaccard(_all_words(t), _all_words(company)), t) for t in titles),
+                    reverse=True)
+    if ranked[0][0] == 0 or (len(ranked) > 1 and ranked[0][:2] == ranked[1][:2]):
         return None
-    return ranked[0][1]
+    return ranked[0][2]
 
 
 def pick_articles(bindings: list[dict],
@@ -132,25 +148,38 @@ def trim_extract(text: str, limit: int = MAX_EXTRACT) -> str:
     return head[:end + 1] if end > 0 else head.rstrip() + "…"
 
 
-def _sparql(cfg: Config, tickers: list[str], _last=[0.0]) -> list[dict]:
+def _wait_for(retry_after: str | None, attempt: int) -> float:
+    """Seconds to back off: Retry-After when it is a number, else exponential,
+    capped either way so a refresh never stalls for long on one batch."""
+    try:
+        secs = float(retry_after) if retry_after else 0.0
+    except ValueError:            # an HTTP-date, or junk
+        secs = 0.0
+    return min(secs or 2 ** (attempt + 1), 30.0)
+
+
+def _sparql(cfg: Config, tickers: list[str], attempts: int = 4,
+            timeout: float = TIMEOUT, _last=[0.0]) -> list[dict]:
     """The query's result rows. Raises LookupFailed when Wikidata will not answer."""
     q = sparql_query(tickers)
-    for attempt in range(4):
+    for attempt in range(attempts):
         gap = time.time() - _last[0]
         if gap < 1.0:
             time.sleep(1.0 - gap)
         try:
             r = requests.post(SPARQL_URL, data={"query": q, "format": "json"},
-                              timeout=TIMEOUT,
+                              timeout=timeout,
                               headers={"User-Agent": user_agent(cfg),
                                        "Accept": "application/sparql-results+json"})
             _last[0] = time.time()
         except requests.RequestException as e:
             log.warning("wikidata: %s", e)
-            time.sleep(2 ** attempt)
+            if attempt + 1 < attempts:
+                time.sleep(2 ** attempt)
             continue
         if r.status_code == 429 or r.status_code >= 500:
-            time.sleep(int(r.headers.get("Retry-After") or 0) or 2 ** (attempt + 1))
+            if attempt + 1 < attempts:
+                time.sleep(_wait_for(r.headers.get("Retry-After"), attempt))
             continue
         if r.status_code != 200:
             raise LookupFailed(f"HTTP {r.status_code}")
@@ -161,9 +190,10 @@ def _sparql(cfg: Config, tickers: list[str], _last=[0.0]) -> list[dict]:
     raise LookupFailed("still failing after retries")
 
 
-def _profile_for(cfg: Config, title: str) -> dict | None:
+def _profile_for(cfg: Config, title: str, quick: bool = False) -> dict | None:
     """The stored shape for a found article, or None if its summary did not load."""
-    s = legislators.wiki_summary(cfg, title)
+    s = (legislators.wiki_summary(cfg, title, attempts=1, timeout=QUICK_TIMEOUT)
+         if quick else legislators.wiki_summary(cfg, title))
     if not s or not s.get("extract"):
         return None
     return {"wiki_title": s.get("title") or title,
@@ -172,18 +202,29 @@ def _profile_for(cfg: Config, title: str) -> dict | None:
             "extract": trim_extract(s["extract"]), "status": "ok"}
 
 
-def fetch_one(cfg: Config, ticker: str, write: bool = True) -> dict | None:
+def fetch_one(cfg: Config, ticker: str, write: bool = True,
+              quick: bool = False) -> dict | None:
     """Resolve one ticker now, for a stock page opened before `profiles` ran.
-    Returns the stored shape (status 'ok' or 'miss'), or None on a failed lookup."""
+    Returns the stored shape (status 'ok' or 'miss'), or None on a failed lookup.
+
+    `quick` is the portal's mode: one try with a short timeout, and a ticker that
+    failed in the last RECENT_FAIL seconds is not tried again, so a Wikimedia
+    outage costs a page a few seconds once rather than minutes on every visit."""
+    if quick and time.time() - _failed.get(ticker, 0) < RECENT_FAIL:
+        return None
     with db.connect(cfg.db_path) as conn:
         names = _sec_names(conn)
     try:
-        title = pick_articles(_sparql(cfg, [ticker]), names).get(ticker)
+        title = pick_articles(
+            _sparql(cfg, [ticker], attempts=1, timeout=QUICK_TIMEOUT) if quick
+            else _sparql(cfg, [ticker]), names).get(ticker)
     except LookupFailed as e:
         log.warning("profile %s: %s", ticker, e)
+        _failed[ticker] = time.time()
         return None
-    rec = _profile_for(cfg, title) if title else {"status": "miss"}
+    rec = _profile_for(cfg, title, quick) if title else {"status": "miss"}
     if rec is None:
+        _failed[ticker] = time.time()
         return None
     if write:
         with db.connect(cfg.db_path) as conn:

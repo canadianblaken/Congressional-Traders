@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from congress_trades import db, legislators, profiles  # noqa: E402
 from congress_trades.config import Config  # noqa: E402
 
+_REAL_SPARQL = profiles._sparql   # later sections replace it with fixtures
+
 
 def b(sym, ex, art):
     return {"sym": {"value": sym},
@@ -40,6 +42,12 @@ assert profiles.pick_articles(aal, {"AAL": "American Airlines Group Inc."}) == \
 assert profiles.pick_articles(aal) == {}, "no SEC name: still ambiguous, still omitted"
 assert profiles.pick_articles(aal, {"AAL": "Totally Unrelated Corp"}) == {}, \
     "a name that matches neither article does not pick one"
+# Real Wikidata: AVGO is on both Broadcom (today's company) and Broadcom
+# Corporation (the one it bought), neither marked ended. Their distinctive words
+# tie; the full SEC name "Broadcom Inc." is still closer to plain "Broadcom".
+assert profiles.pick_articles([b("AVGO", "Q82059", "Broadcom_Corporation"),
+                               b("AVGO", "Q82059", "Broadcom")],
+                              {"AVGO": "Broadcom Inc."}) == {"AVGO": "Broadcom"}
 # NYSE Arca and OTC (where most foreign ADRs trade) are US listings too.
 assert profiles.pick_articles([b("ADDYY", "Q1930860", "Adidas"),
                                b("SPY", "Q10593835", "SPDR_S%26P_500_Trust_ETF")]) == \
@@ -98,6 +106,55 @@ with tempfile.TemporaryDirectory() as tmp:
     assert profiles.run(cfg, quiet=True) == 0
     with db.connect(cfg.db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM ticker_profiles").fetchone()[0] == 0
+
+# --- review fixes ------------------------------------------------------------
+import sqlite3  # noqa: E402
+import time as _time  # noqa: E402
+
+# A database made before ticker_profiles existed, opened read-only the way the
+# portal opens it: no table, and no error -- just no profile.
+with tempfile.TemporaryDirectory() as tmp:
+    old = Path(tmp) / "old.db"
+    sqlite3.connect(old).execute("CREATE TABLE congress_trades (ticker TEXT)").connection.commit()
+    ro = sqlite3.connect(f"file:{old}?mode=ro", uri=True)
+    ro.row_factory = sqlite3.Row
+    assert db.profile(ro, "AAPL") is None
+
+# Listings that ended, of companies that were dissolved, or marked deprecated are
+# history: GEM was Gemalto's Nasdaq symbol before it was an emerging-markets ETF.
+q = profiles.sparql_query(["GEM"])
+assert "P576" in q and "P582" in q and "DeprecatedRank" in q, q
+
+# A Retry-After given as an HTTP date must not crash a refresh.
+class _R:
+    def __init__(self, code, headers=None, body=None):
+        self.status_code, self.headers, self._b = code, headers or {}, body
+    def json(self):
+        return self._b
+_answers = [_R(429, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}),
+            _R(200, body={"results": {"bindings": [b("AAPL", "Q82059", "Apple_Inc.")]}})]
+_real_post, _real_sleep = profiles.requests.post, profiles.time.sleep
+profiles.requests.post = lambda *a, **k: _answers.pop(0)
+profiles.time.sleep = lambda s: None
+try:
+    _cfg = Config(contact="t@example.com")
+    assert len(_REAL_SPARQL(_cfg, ["AAPL"])) == 1
+finally:
+    profiles.requests.post, profiles.time.sleep = _real_post, _real_sleep
+
+# The portal's on-the-spot lookup is quick (one try, short timeout) and does not
+# retry a ticker that just failed, so a Wikimedia outage cannot hang every visit.
+seen = []
+def _down(cfg, tickers, **kw):
+    seen.append(kw)
+    raise profiles.LookupFailed("down")
+profiles._sparql = _down
+with tempfile.TemporaryDirectory() as tmp:
+    _cfg = Config(contact="t@example.com", db_path=Path(tmp) / "q.db")
+    assert profiles.fetch_one(_cfg, "QQQQ", quick=True) is None
+    assert seen and seen[0].get("attempts") == 1 and seen[0].get("timeout", 99) <= 10, seen
+    assert profiles.fetch_one(_cfg, "QQQQ", quick=True) is None
+    assert len(seen) == 1, "a recent failure is not retried on the next visit"
 
 # --- the one-file page carries profiles for traded tickers only ---------------
 from congress_trades import publish  # noqa: E402

@@ -32,6 +32,12 @@ if not CONFIG.db_path.exists():
     print("skip: no database yet")
     sys.exit(0)
 
+# Read-only means read-only: a stock page for a ticker with no profile yet would
+# otherwise look it up on Wikidata and write the answer into the real database.
+from congress_trades import profiles  # noqa: E402
+_real_fetch_one = profiles.fetch_one
+profiles.fetch_one = lambda cfg, t, write=True, quick=False: None
+
 # Noob mode: every report and tab has a complete plain-language guide.
 from congress_trades.portal.guide import GUIDES  # noqa: E402
 from congress_trades.portal.jobs import REPORTS as _R  # noqa: E402
@@ -125,7 +131,6 @@ assert b"READ_ONLY=false" in pages.app_html()
 
 # --- the stock page's data: profile, SEC fallback, and every trade ----------
 import sqlite3  # noqa: E402
-from congress_trades import profiles  # noqa: E402
 from congress_trades.portal import api as papi  # noqa: E402
 _c = sqlite3.connect(f"file:{CONFIG.db_path}?mode=ro", uri=True)
 top_ticker = _c.execute("""SELECT ticker FROM congress_trades WHERE ticker != ''
@@ -149,8 +154,7 @@ _unseen = _c.execute("""SELECT ticker FROM congress_trades WHERE ticker != ''
                         LIMIT 1""").fetchone()
 _c.close()
 calls = []
-_real = profiles.fetch_one
-profiles.fetch_one = lambda cfg, t, write=True: calls.append(t) or None
+profiles.fetch_one = lambda cfg, t, write=True, quick=False: calls.append((t, quick)) or None
 try:
     papi.api_ticker("ZZZZ9", {}, allow_fetch=True)
     assert calls == [], "no lookup for a ticker nobody traded"
@@ -158,9 +162,9 @@ try:
         papi.api_ticker(_unseen[0], {}, allow_fetch=False)
         assert calls == [], "read-only: no lookup"
         papi.api_ticker(_unseen[0], {}, allow_fetch=True)
-        assert calls == [_unseen[0]], calls
+        assert calls == [(_unseen[0], True)], "the portal's lookup is the quick one"
 finally:
-    profiles.fetch_one = _real
+    profiles.fetch_one = _real_fetch_one
 
 httpd.shutdown()
 print(f"ok: {len(PAGES)} pages and {len(APIS)} API routes answer; static, origin, job "
