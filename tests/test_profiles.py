@@ -99,5 +99,22 @@ with tempfile.TemporaryDirectory() as tmp:
     with db.connect(cfg.db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM ticker_profiles").fetchone()[0] == 0
 
+# --- the one-file page carries profiles for traded tickers only ---------------
+from congress_trades import publish  # noqa: E402
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "p.db"
+    with db.connect(path) as conn:
+        db.upsert_trades(conn, [{"chamber": "House", "member": "A Member", "ticker": "AAPL",
+                                 "asset_name": "Apple", "tx_type": "buy",
+                                 "tx_date": "2026-01-02", "disclosed": "2026-01-20",
+                                 "amount_min": 1001, "amount_range": "$1,001 - $15,000",
+                                 "owner": "Self", "doc_id": "d1", "doc_url": "u"}])
+        for t in ("AAPL", "NOTRADED"):
+            db.upsert_profile(conn, t, {"wiki_title": t, "wiki_url": "https://x/" + t,
+                                        "extract": f"{t} is a company.", "status": "ok"})
+        pay = publish.build_payload(conn)
+    assert pay["profiles"]["AAPL"] == ["AAPL", "https://x/AAPL", "AAPL is a company."], pay["profiles"]
+    assert "NOTRADED" not in pay["profiles"]
+
 print("ok: wikidata article picking, query shape, extract trim, profile storage, "
       "transient failures not cached")

@@ -10,7 +10,9 @@ const companyOf = t => { const e = TICKERS[t]; return e ? e[1] : ""; };
 // Full name on hover: SEC's registered name, else the description filed most often.
 const NAMES = DATA.names || {};
 const tkName = t => NAMES[t] || companyOf(t);
-const tk = t => `<b title="${esc(tkName(t))}">${esc(t)}</b>`;
+// Every ticker opens its stock view: a real link, so Back returns to where you were.
+const tk = t => `<a class="tk" href="#stock/${encodeURIComponent(t)}" title="${esc(tkName(t))}">${esc(t)}</a>`;
+const PROFILES = DATA.profiles || {};
 // A member's name in their party's colour; unknown party leaves it as it was.
 const BY_NAME = new Map(M.map(m => [m.n, m]));
 const fmtUSD = n => fmtMoney(Math.round(n || 0));
@@ -576,7 +578,7 @@ function renderMovers() {
         <thead><tr><th>Ticker</th><th>Company</th><th>Sector</th><th>Members</th>
           <th>Buys</th><th>Sells</th><th>Net</th><th>Largest</th><th>Latest</th></tr></thead>
         <tbody>${top.map(m => `<tr>
-          <td class="mv-tick" title="${esc(tkName(m.t))}">${esc(m.t)}</td>
+          <td class="mv-tick">${tk(m.t)}</td>
           <td>${esc(companyOf(m.t) || "—")}</td>
           <td class="mv-mem">${esc(sectorOf(m.t))}</td>
           <td class="num">${m.n}</td>
@@ -624,7 +626,7 @@ function outlierPanel() {
       <thead><tr><th>Ticker</th><th>Company</th><th>Sector</th><th>Member</th>
         <th>Type</th><th>Amount</th><th>vs typical</th><th>Date</th></tr></thead>
       <tbody>${lone.map(({t, r, mult}) => `<tr>
-        <td class="mv-tick" title="${esc(tkName(t))}">${esc(t)}</td>
+        <td class="mv-tick">${tk(t)}</td>
         <td>${esc(companyOf(t) || "—")}</td>
         <td class="mv-mem">${esc(sectorOf(t))}</td>
         <td class="${pc(M[r[R_M]].party)}">${esc(M[r[R_M]].full)}</td>
@@ -639,6 +641,9 @@ function outlierPanel() {
 let view = "members";
 function setView(v) {
   view = v;
+  if (location.hash.startsWith("#stock/")) history.pushState(null, "", location.pathname + location.search);
+  $("#view-stock").hidden = true;
+  document.querySelector(".views").hidden = false;
   document.querySelectorAll(".views button").forEach(b =>
     b.setAttribute("aria-current", b.dataset.view === v));
   $("#view-members").hidden = v !== "members";
@@ -667,3 +672,70 @@ $("#floor").value = "__DEFAULT_FLOOR__";
   $(s).addEventListener("input", refresh));
 refresh();
 wireThemeToggle($("#theme"));
+
+/* --- stock view: what the company is, then every disclosed trade in it ------
+   Built from the rows already embedded, all time and every amount: the filters
+   above narrow the member and mover views, not a company's whole record. */
+let stockSort = [R_DISC, -1];
+function renderStock(t) {
+  const rows = ROWS.filter(r => r[R_TICK] === t);
+  const box = $("#view-stock");
+  const name = companyOf(t) || NAMES[t] || "";
+  const pr = PROFILES[t];
+  const buys = rows.filter(r => r[R_TYPE] === "buy").length;
+  const sells = rows.filter(r => r[R_TYPE] === "sell").length;
+  const who = new Set(rows.map(r => r[R_M])).size;
+  const [k, d] = stockSort;
+  const val = r => k === R_M ? M[r[R_M]].n : k === R_DISC ? (r[R_DISC] || r[R_DATE]) : r[k];
+  rows.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * d; });
+  const cols = [[R_DISC,"Disclosed"],[R_DATE,"Traded"],[R_M,"Member"],[R_TYPE,"Type"],
+    [R_AMT,"Amount"],[R_OWN,"Owner"],[R_ASSET,"Asset as filed"],[null,"Filing"]];
+  box.innerHTML = `<p><a href="#" id="stock-back">&larr; back</a></p>
+    <div class="panel stock">
+      <h2>${esc(t)}${name ? ` <span class="stock-name">${esc(name)}</span>` : ""}</h2>
+      <p class="hint">${esc(sectorOf(t))}</p>
+      ${pr ? `<p class="stock-desc">${esc(pr[2])} <a href="${esc(pr[1])}" target="_blank"
+          rel="noopener">Wikipedia &#8599;</a></p>`
+        : `<p class="hint">No Wikipedia description found for this ticker.</p>`}
+      <p>${rows.length.toLocaleString()} disclosures &middot; ${buys} buys, ${sells} sells
+        &middot; ${who} member${who === 1 ? "" : "s"}</p>
+      ${rows.length ? `<div class="tbl-scroll"><table><thead><tr>${cols.map(([c, l]) =>
+        c == null ? `<th>${l}</th>` : `<th class="s" data-c="${c}">${l}${c === k ? (d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}
+        </tr></thead><tbody>${rows.map(r => {
+          const m = M[r[R_M]];
+          return `<tr><td class="num">${esc(r[R_DISC] || "")}</td><td class="num">${esc(r[R_DATE])}</td>
+            <td><button class="jump ${pc(m.party)}" data-jump="${esc(m.n)}">${esc(m.n)}</button></td>
+            <td><span class="tag ${esc(r[R_TYPE])}">${esc(r[R_TYPE].toUpperCase())}</span></td>
+            <td class="num">${esc(r[R_RANGE] || "—")}</td><td>${esc(r[R_OWN])}</td>
+            <td>${esc(r[R_ASSET])}</td>
+            <td>${URLS[r[R_URL]] ? `<a href="${esc(URLS[r[R_URL]])}" target="_blank" rel="noopener">filing &#8599;</a>` : ""}</td></tr>`;
+        }).join("")}</tbody></table></div>`
+        : `<p class="hint">No disclosures name this ticker.</p>`}
+    </div>`;
+  box.querySelectorAll("th.s").forEach(h => h.addEventListener("click", () => {
+    const c = +h.dataset.c;
+    stockSort = [c, stockSort[0] === c ? -stockSort[1] : (c === R_M || c === R_OWN ? 1 : -1)];
+    renderStock(t);
+  }));
+  box.querySelectorAll("button[data-jump]").forEach(b =>
+    b.addEventListener("click", () => jumpToMember(b.dataset.jump)));
+  $("#stock-back").addEventListener("click", e => {
+    e.preventDefault();
+    if (history.length > 1) history.back(); else setView(view);
+  });
+}
+function route() {
+  const h = location.hash;
+  const on = h.startsWith("#stock/");
+  ["#view-members", "#view-movers", "#view-score"].forEach(s =>
+    $(s).hidden = on || s !== `#view-${view}`);
+  document.querySelector(".views").hidden = on;
+  $("#view-stock").hidden = !on;
+  if (on) {
+    stockSort = [R_DISC, -1];
+    renderStock(decodeURIComponent(h.slice(7)).toUpperCase());
+    window.scrollTo(0, 0);
+  }
+}
+addEventListener("hashchange", route);
+route();
