@@ -36,7 +36,7 @@ if not CONFIG.db_path.exists():
 from congress_trades.portal.guide import GUIDES  # noqa: E402
 from congress_trades.portal.jobs import REPORTS as _R  # noqa: E402
 from congress_trades.portal.pages import TABS as _T  # noqa: E402
-_need = {f"r/{k}" for k in _R} | set(_T)
+_need = {f"r/{k}" for k in _R} | set(_T) | {"stock"}   # stock: the #/stock/<T> page
 assert _need <= set(GUIDES), f"no noob guide for {sorted(_need - set(GUIDES))}"
 assert all(set(GUIDES[k]) == {"what", "why", "use", "careful"} and all(GUIDES[k].values())
            for k in _need), "a guide is missing a part"

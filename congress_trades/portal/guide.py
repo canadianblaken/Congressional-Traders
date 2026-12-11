@@ -7,6 +7,22 @@ Shown on hover only when noob mode is on, so the default view stays terse.
 """
 
 GUIDES: dict[str, dict[str, str]] = {
+    "stock": {
+        "what": "One company: what it is (from Wikipedia), how Congress has traded it "
+                "overall, its price, and below that every single disclosed trade in it "
+                "-- who, when it happened, when it was made public, the dollar range, "
+                "whose account, and how it did against the market afterwards.",
+        "why": "It answers \"what is this, and who in Congress has been in it?\" in one "
+               "place, so a ticker you have never heard of stops being just letters.",
+        "use": "Sort the trade list by clicking a column heading. Click a member to see "
+               "their whole record, or the filing link to read the original document. "
+               "Watch the stock to be alerted to any new trade in it.",
+        "careful": "Descriptions come from Wikipedia and can be out of date; where none "
+                   "was found the SEC's name and industry are shown instead. Amounts "
+                   "are ranges, so every total is a floor, and the trade date is what "
+                   "the member reported -- the public learned of it on the disclosure "
+                   "date, which is the date returns are measured from.",
+    },
     "": {
         "what": "A summary of everything collected: how many trades Congress has "
                 "disclosed, how many members, and a chart of buying (above the line) "

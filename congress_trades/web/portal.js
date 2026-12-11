@@ -40,7 +40,7 @@ const NOOB_KEY='congress-trades-noob';
 let NOOB=false; try{ NOOB=localStorage.getItem(NOOB_KEY)==='1'; }catch(e){}
 function guidebar(cur){
   const g=$('#guidebar'); if(!g) return;
-  const key=cur.startsWith('r/')||TABS[cur]?cur:'';
+  const key=cur.startsWith('stock/')?'stock':cur.startsWith('r/')||TABS[cur]?cur:'';
   g.innerHTML=NOOB&&GUIDES[key]?`<span class="guide-chip" tabindex="0" data-guide="${esc(key)}">
     How to use this ${cur.startsWith('r/')?'report':'page'}</span>`:'';
 }
@@ -56,6 +56,7 @@ async function route(){
   if(cur==='page') return full();
   if(cur==='jobs'&&!READ_ONLY) return jobs();
   if(cur.startsWith('r/')) return report(cur.slice(2));
+  if(cur.startsWith('stock/')) return stockPage(decodeURIComponent(cur.slice(6)).toUpperCase());
   return overview();
 }
 addEventListener('hashchange',route);
@@ -65,6 +66,28 @@ addEventListener('hashchange',route);
 let NAMES={};
 const namesP=fetch('/api/names').then(r=>r.json()).then(d=>{NAMES=d;}).catch(()=>{});
 const tkTitle=i=>{const t=i[0].label; return NAMES[t]?`${t} - ${NAMES[t]}`:t;};
+// Every ticker in the app is a link to its stock page. A real link, not a click
+// handler, so middle-click, copy-link and Back all behave.
+const stockHref=t=>'#/stock/'+encodeURIComponent(t);
+const tkLink=t=>`<a class="mlink tk" href="${stockHref(t)}" title="${esc(NAMES[t]||'')}">${esc(t)}</a>`;
+const openStock=t=>{ location.hash=stockHref(t); };
+// Report tables arrive as server-rendered HTML. Link the cells under a ticker
+// column whose first word is a known ticker. Only those columns: a party column
+// holds D and R, which are also tickers (Dominion, Ryder).
+const TK_COLS=/^(ticker|symbol|stock|top name)$/i;
+async function linkTickers(root){
+  await namesP;
+  root.querySelectorAll('table').forEach(tb=>{
+    const heads=[...tb.querySelectorAll('thead th, tr:first-child th')].map(h=>h.textContent.trim());
+    const cols=heads.map((h,i)=>TK_COLS.test(h)?i:-1).filter(i=>i>=0);
+    if(!cols.length) return;
+    tb.querySelectorAll('tbody tr').forEach(tr=>cols.forEach(i=>{
+      const td=tr.children[i]; if(!td||td.querySelector('a')) return;
+      const m=td.textContent.trim().match(/^([A-Z][A-Z0-9.\-]{0,11})(\b.*)?$/);
+      if(m&&NAMES[m[1]]) td.innerHTML=tkLink(m[1])+esc(m[2]||'');
+    }));
+  });
+}
 
 // --- overview --------------------------------------------------------------
 async function overview(){
@@ -224,8 +247,7 @@ async function rows(){
     <td class="num">${esc(r.disclosed||r.tx_date||'')}</td>
     <td><span class="mlink ${pc(r.party)}" data-m="${esc(r.member)}">${esc(r.full_name||r.member)}</span>${
       r.party?` <span class="note">${esc(r.party[0])}</span>`:''}</td>
-    <td>${r.ticker?`<b class="mlink" data-t="${esc(r.ticker)}" title="${esc(NAMES[r.ticker]||'')}">${esc(r.ticker)}</b>`
-      :'<span class="note">-</span>'}</td>
+    <td>${r.ticker?tkLink(r.ticker):'<span class="note">-</span>'}</td>
     <td>${esc((r.asset_name||'').slice(0,54))}</td>
     <td>${dirTag(r.tx_type)}</td>
     <td class="num">${esc(r.amount_range||'')}</td>
@@ -240,8 +262,7 @@ async function rows(){
   box.querySelectorAll('th.s').forEach(h=>h.onclick=()=>{
     const k=h.dataset.k;
     st.dir=(st.sort===k&&st.dir==='desc')?'asc':'desc'; st.sort=k; st.offset=0; rows();});
-  box.querySelectorAll('.mlink').forEach(e=>e.onclick=()=>
-    e.dataset.t?tickerPanel(e.dataset.t):member(e.dataset.m));
+  box.querySelectorAll('.mlink[data-m]').forEach(e=>e.onclick=()=>member(e.dataset.m));
   annotate(box.querySelector('thead'));
   const prev=$('#prev'), next=$('#next');
   if(prev) prev.onclick=()=>{st.offset=Math.max(0,st.offset-st.limit); rows();};
@@ -386,7 +407,7 @@ async function member(name){
           backgroundColor:d.top.map(t=>(t.net||0)>=0?C.buy:C.sell),borderWidth:0,
           borderRadius:3,borderSkipped:'start',barPercentage:.8,categoryPercentage:.9}]},
       options:{indexAxis:'y',maintainAspectRatio:false,responsive:true,
-        onClick:(ev,els)=>{ if(els&&els.length) tickerPanel(d.top[els[0].index].ticker); },
+        onClick:(ev,els)=>{ if(els&&els.length) openStock(d.top[els[0].index].ticker); },
         onHover:(ev,els)=>{ ev.native.target.style.cursor=els.length?'pointer':'default'; },
         plugins:{legend:{display:false},tooltip:Object.assign({},tip,{callbacks:{
           title:tkTitle,
@@ -615,7 +636,7 @@ async function drawTop(){
         categoryPercentage:.9}]},
     options:{indexAxis:'y',maintainAspectRatio:false,responsive:true,
       layout:{padding:{right:8}},
-      onClick:(ev,els)=>{ if(els&&els.length) tickerPanel(rows[els[0].index].ticker); },
+      onClick:(ev,els)=>{ if(els&&els.length) openStock(rows[els[0].index].ticker); },
       onHover:(ev,els)=>{ ev.native.target.style.cursor=els.length?'pointer':'default'; },
       plugins:{legend:{display:false},tooltip:Object.assign({},tip,{callbacks:{
         title:tkTitle,
@@ -637,6 +658,7 @@ async function drawTop(){
   box.innerHTML=tableView(['ticker','buys','sells','buy $','sell $','net $','members'],
     rows.map(r=>[r.ticker,r.buys,r.sells,money(r.buy_vol),money(r.sell_vol),
       money(r.net),r.members]));
+  linkTickers(box);
   annotate(document.querySelector('#t-cap')); annotate(box);
 }
 
@@ -659,19 +681,36 @@ async function drawTime(){
     r.map(x=>[x.ym,x.buys,x.sells,money(x.buy_vol),money(x.sell_vol),x.members]));
 }
 
-async function tickerPanel(sym){
-  document.querySelectorAll('.panel').forEach(p=>p.remove());
-  const d=await (await fetch('/api/ticker?symbol='+encodeURIComponent(sym))).json();
-  const el=document.createElement('div'); el.className='panel';
+// --- stock page: what the company is, then every trade Congress disclosed in it -
+const SCOLS=[['disclosed','disclosed'],['tx_date','traded'],['member','member'],
+  ['tx_type','type'],['amount_min','amount'],['owner','owner'],['lag_days','filing lag'],
+  ['alpha','alpha'],['','filing']];
+async function stockPage(sym){
+  app.innerHTML='<div class="spin">loading...</div>';
+  const here=location.hash;
+  const [d]=await Promise.all([fetch('/api/ticker?symbol='+encodeURIComponent(sym)).then(r=>r.json()),namesP]);
+  if(location.hash!==here) return;   // navigated away while this loaded
   if(d.error||!d.agg||!d.agg.n){
-    el.innerHTML=`<button class="x" id="closep">close</button><h2>${esc(sym)}</h2>
-      <p class="note">${esc(d.error||'No disclosures name this ticker.')}</p>`;
-    document.body.appendChild(el); $('#closep').onclick=()=>el.remove(); return; }
-  const a=d.agg;
-  el.innerHTML=`<button class="x" id="closep">close</button>
-    <h2>${esc(d.ticker)}</h2>
-    <p class="note">${esc(d.asset_name||'')}${d.sector?' - '+esc(d.sector):''}</p>
-    <div class="kv">
+    app.innerHTML=`<div class="stock"><h1 class="stock-h">${esc(sym)}</h1>
+      <p class="note">${esc(d.error==='bad symbol'?'That is not a ticker symbol.'
+        :d.error||'No disclosures name this ticker.')}</p></div>`;
+    return; }
+  const a=d.agg, name=d.company||NAMES[d.ticker]||d.asset_name||'';
+  const desc=d.profile&&d.profile.extract
+    ?`<p class="stock-desc">${esc(d.profile.extract)}
+        <a href="${esc(d.profile.url)}" target="_blank" rel="noopener" class="note">Wikipedia &#8599;</a></p>`
+    :`<p class="note stock-desc">No Wikipedia description found for this ticker.${
+        d.company?` The SEC registers it as <b>${esc(d.company)}</b>${d.sic_desc?
+          ` (${esc(d.sic_desc.toLowerCase())})`:''}.`:''}</p>`;
+  app.innerHTML=`<div class="stock">
+    <div class="stock-top"><h1 class="stock-h">${esc(d.ticker)}${name?
+      ` <span class="stock-name">${esc(name)}</span>`:''}</h1>
+      <span><button id="watchtk" data-kind="ticker" data-value="${esc(d.ticker)}"></button>
+        <button id="onlytk">show in Explore</button></span></div>
+    <p class="cap">${[d.sector,d.sic_desc&&d.sic_desc.toLowerCase()!==(d.sector||'').toLowerCase()
+      ?'SEC: '+d.sic_desc:''].filter(Boolean).map(esc).join(' &middot; ')}</p>
+    ${desc}
+    <div class="chartbox"><div class="kv">
       <b>disclosures</b><span>${a.n.toLocaleString()}</span>
       <b>buys / sells</b><span>${a.buys} / ${a.sells}</span>
       <b>net flow</b><span class="${a.net>0?'dir-buy':a.net<0?'dir-sell':''}">${money(a.net)}</span>
@@ -681,32 +720,57 @@ async function tickerPanel(sym){
         d.alpha_med==null?'not priced yet':pct(d.alpha_med)+' median over '+d.alpha_n+' priced'}</span>
       <b>first seen</b><span>${esc(a.first_seen||'')}</span>
       <b>latest</b><span>${esc(a.last_seen||'')}</span>
-    </div>
-    ${(d.price&&(d.price.labels||[]).length>2)?`<h3>Price trend</h3>
+    </div></div>
+    <div class="stock-charts">
+    ${(d.price&&(d.price.labels||[]).length>2)?`<div class="chartbox"><h2>Price trend</h2>
       <p class="cap" id="px-cap"></p>
-      <div class="canvas-wrap" id="w-px" style="height:190px"><canvas id="c-px"></canvas></div>`
-      :`<p class="note">No cached closes for this name, so there is no price line.
-        <code>prices</code> fetches them on a refresh.</p>`}
-    ${d.months.length>1?`<h3>Disclosures per month</h3>
-      <div class="canvas-wrap" id="w-tk" style="height:150px"><canvas id="c-tk"></canvas></div>`:''}
-    <h3>Who traded it</h3>
-    <div class="tbl-scroll"><table><thead><tr><th>member</th><th>buys</th><th>sells</th>
-      <th>net</th></tr></thead><tbody>${d.members.map(m=>`<tr>
-      <td><span class="mlink ${pc(m.party)}" data-m="${esc(m.member)}">${esc(m.full_name||m.member)}</span></td>
-      <td class="num">${m.buys}</td><td class="num">${m.sells}</td>
+      <div class="canvas-wrap" id="w-px" style="height:220px"><canvas id="c-px"></canvas></div></div>`
+      :`<div class="chartbox"><p class="note">No cached closes for this name, so there is no
+        price line. <code>prices</code> fetches them on a refresh.</p></div>`}
+    ${d.months.length>1?`<div class="chartbox"><h2>Disclosures per month</h2>
+      <div class="canvas-wrap" id="w-tk" style="height:220px"><canvas id="c-tk"></canvas></div></div>`:''}
+    </div>
+    <div class="chartbox"><h2>Every trade <span class="note">${d.trades.length.toLocaleString()}</span></h2>
+      <p class="cap">Click a heading to sort. Amounts are the disclosed range; the trade
+      date is what the member reported, and the disclosure date is when the public found out.</p>
+      <div id="stock-trades"></div></div>
+    <div class="chartbox"><h2>Who traded it <span class="note">${d.members.length}</span></h2>
+    <div class="tbl-scroll"><table><thead><tr><th>member</th><th class="num">trades</th>
+      <th class="num">buys</th><th class="num">sells</th><th class="num">net</th></tr></thead><tbody>${
+      d.members.map(m=>`<tr>
+      <td><span class="mlink ${pc(m.party)}" data-m="${esc(m.member)}">${esc(m.full_name||m.member)}</span>${
+        m.party?` <span class="note">${esc(m.party[0])}</span>`:''}</td>
+      <td class="num">${m.n}</td><td class="num">${m.buys}</td><td class="num">${m.sells}</td>
       <td class="num ${m.net>0?'dir-buy':m.net<0?'dir-sell':''}">${money(m.net)}</td></tr>`).join('')}
-      </tbody></table></div>
-    <h3>Most recent</h3>
-    <div class="tbl-scroll"><table><thead><tr><th>disclosed</th><th>member</th><th>type</th>
-      <th>amount</th><th>alpha</th></tr></thead><tbody>${d.recent.map(r=>`<tr>
-      <td class="num">${esc(r.disclosed||r.tx_date||'')}</td>
-      <td class="${pc(r.party)}">${esc((r.full_name||r.member||'').slice(0,22))}</td>
-      <td>${dirTag(r.tx_type)}</td>
-      <td class="num">${esc(r.amount_range||'')}</td>
-      <td class="${cls(r.alpha)}">${pct(r.alpha)}</td></tr>`).join('')}</tbody></table></div>
-    <p style="margin-top:1rem"><button id="onlytk">show only this stock</button>
-      <button id="watchtk" data-kind="ticker" data-value="${esc(d.ticker)}"></button></p>`;
-  document.body.appendChild(el);
+      </tbody></table></div></div>
+  </div>`;
+  let sk='disclosed', sd=-1;
+  const val=(r,k)=>k==='disclosed'?(r.disclosed||r.tx_date||''):k==='member'?(r.full_name||r.member||'')
+    :r[k];
+  const drawTrades=()=>{
+    const rows=d.trades.slice().sort((x,y)=>{ const p=val(x,sk), q=val(y,sk);
+      if(p==null&&q==null) return 0; if(p==null) return 1; if(q==null) return -1;
+      return (p<q?-1:p>q?1:0)*sd; });
+    $('#stock-trades').innerHTML=`<div class="tbl-scroll"><table class="stock-tbl"><thead><tr>${
+      SCOLS.map(([k,l])=>k?`<th class="s${['amount_min','lag_days','alpha'].includes(k)?' num':''}" data-k="${k}"${
+        sk===k?` data-on="${sd>0?'^':'v'}"`:''}>${l}</th>`:`<th>${l}</th>`).join('')}</tr></thead><tbody>${
+      rows.map(r=>`<tr>
+        <td class="num">${esc(r.disclosed||'')}</td>
+        <td class="num">${esc(r.tx_date||'')}</td>
+        <td><span class="mlink ${pc(r.party)}" data-m="${esc(r.member)}">${esc(r.full_name||r.member||'')}</span></td>
+        <td>${dirTag(r.tx_type)}</td>
+        <td class="num">${esc(r.amount_range||'')}</td>
+        <td>${esc(r.owner||'')}</td>
+        <td class="num${r.lag_days>45?' bad':''}">${r.lag_days==null?'':r.lag_days+'d'}</td>
+        <td class="${cls(r.alpha)}">${pct(r.alpha)}</td>
+        <td>${r.doc_url?`<a href="${esc(r.doc_url)}" target="_blank" rel="noopener">filing &#8599;</a>`:''}</td>
+      </tr>`).join('')}</tbody></table></div>`;
+    app.querySelectorAll('#stock-trades th.s').forEach(h=>h.onclick=()=>{
+      const k=h.dataset.k; sd=(sk===k)?-sd:(['member','owner','tx_type'].includes(k)?1:-1); sk=k; drawTrades(); });
+    app.querySelectorAll('#stock-trades .mlink[data-m]').forEach(e=>e.onclick=()=>member(e.dataset.m));
+    annotate($('#stock-trades thead'));
+  };
+  drawTrades();
   drawPrice(d);
   if(d.months.length>1){
     paint('c-tk',{type:'bar',data:{labels:d.months.map(m=>m.ym),
@@ -722,12 +786,11 @@ async function tickerPanel(sym){
         scales:{x:axis({grid:{display:false},ticks:{color:C.faint,maxTicksLimit:6}}),
           y:axis({beginAtZero:true,ticks:{color:C.faint,precision:0}})}}});
   }
-  el.querySelectorAll('.mlink').forEach(e=>e.onclick=()=>member(e.dataset.m));
-  $('#closep').onclick=()=>el.remove();
+  app.querySelectorAll('.chartbox .mlink[data-m]').forEach(e=>e.onclick=()=>member(e.dataset.m));
   $('#onlytk').onclick=()=>{ st.ticker=d.ticker; st.member=''; st.q=''; st.offset=0;
-    el.remove(); if(location.hash!=='#/explore') location.hash='#/explore'; else explore(); };
+    location.hash='#/explore'; };
   watchButton($('#watchtk'));
-  annotate(el);
+  annotate(app);
 }
 
 // --- watchlist ---------------------------------------------------------------
@@ -761,7 +824,7 @@ async function watchPage(){
   const list=(kind,label)=>`<div class="chartbox"><h2>${label}</h2>${
     w[kind].length?`<div class="tbl-scroll"><table><thead><tr><th>${kind}</th><th>name</th>
       <th class="num">trades, 90 days</th><th></th></tr></thead><tbody>${w[kind].map(x=>`<tr>
-      <td>${kind==='ticker'?`<b class="mlink" data-t="${esc(x.value)}">${esc(x.value)}</b>`
+      <td>${kind==='ticker'?tkLink(x.value)
         :`<span class="mlink" data-m="${esc(x.value)}">${esc(x.value)}</span>`}</td>
       <td>${x.name&&x.name!==x.value?esc(x.name):''}</td><td class="num">${x.n90}</td>
       <td><button data-rm-kind="${kind}" data-rm="${esc(x.value)}">remove</button></td></tr>`).join('')}
@@ -792,8 +855,7 @@ async function watchPage(){
   $('#w-add').onclick=add; val.onkeydown=e=>{ if(e.key==='Enter') add(); };
   app.querySelectorAll('button[data-rm]').forEach(b=>b.onclick=async()=>{
     await watchSet(b.dataset.rmKind,b.dataset.rm,false); watchPage(); });
-  app.querySelectorAll('.mlink').forEach(e=>e.onclick=()=>
-    e.dataset.t?tickerPanel(e.dataset.t):member(e.dataset.m));
+  app.querySelectorAll('.mlink[data-m]').forEach(e=>e.onclick=()=>member(e.dataset.m));
   $('#w-explore').onclick=()=>{ Object.assign(st,{q:'',member:'',ticker:'',chamber:'',type:'',
     floor:'',since:'',until:'',tickered:'0',watched:'1',offset:0});
     location.hash='#/explore'; };
@@ -831,6 +893,7 @@ async function run(name){
   out.innerHTML=(d.refreshing?'<p class="note">A refresh is running; these are the '+
     'pre-refresh numbers until it commits.</p>':'')+
     (d.rc?`<div class="err">Exited ${d.rc}.</div>`:'')+d.html;
+  linkTickers(out);
   annotate(out);
 }
 
