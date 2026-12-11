@@ -266,8 +266,8 @@ def to_rss(items: list[dict], link: str = "") -> str:
         except ValueError:
             return ""
     out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0"><channel>',
-           "<title>Congress trades: alerts</title>",
-           f"<link>{escape(link or 'https://github.com/canadianblaken/congress-trades')}</link>",
+           "<title>Congressional Traders: alerts</title>",
+           f"<link>{escape(link or 'https://github.com/canadianblaken/Congressional-Traders')}</link>",
            "<description>Disclosures that crossed a bar: size, unusual for the member, "
            "their committee's sector, convergence, or your watchlist.</description>"]
     for a in items:

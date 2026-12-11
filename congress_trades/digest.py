@@ -266,7 +266,7 @@ def to_markdown(d: dict) -> str:
                "is still a single sample over overlapping windows.")]
     L += ["",
           "Full ranking, per-member best/worst calls and the out-of-sample test: "
-          "`congress-trades scorecard` and `congress-trades backtest`."]
+          "`congressional-traders scorecard` and `congressional-traders backtest`."]
     return "\n".join(L) + "\n"
 
 

@@ -2,7 +2,7 @@
 # Nightly refresh: collect, price, re-render, and speak only if something crossed
 # a bar. Meant for cron or a systemd timer.
 #
-#   30 5 * * *  /path/to/congress-trades/examples/nightly-refresh.sh
+#   30 5 * * *  /path/to/Congressional-Traders/examples/nightly-refresh.sh
 #
 # The digest note is always written as a local record. The LLM read and the
 # notification happen only on a day an alert fired, which is the whole point:
@@ -19,7 +19,7 @@
 #
 # NOTIFY_CMD keeps this file free of anyone's home-automation details. Examples:
 #
-#   NOTIFY_CMD='mail -s "Congress trades" you@example.com'
+#   NOTIFY_CMD='mail -s "Congressional Traders" you@example.com'
 #   NOTIFY_CMD='curl -sX POST -d @- https://ntfy.sh/your-topic'
 #   NOTIFY_CMD='/usr/local/bin/notify-my-phone'
 #

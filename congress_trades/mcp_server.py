@@ -217,7 +217,7 @@ def handle(msg: dict):
         return _result(rid, {
             "protocolVersion": "2024-11-05",
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "congress-trades", "version": "0.1",
+            "serverInfo": {"name": "congressional-traders", "version": "0.1",
                            "instructions": GUIDANCE}})
     if m == "tools/list":
         return _result(rid, {"tools": [

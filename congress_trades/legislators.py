@@ -143,7 +143,7 @@ def match(idx: dict, name: str, chamber: str = "", state: str = "") -> dict | No
 
 
 def wiki_summary(cfg: Config, title: str, max_age: float | None = None,
-                 _last=[0.0]) -> dict:
+                 attempts: int = 4, timeout: float = TIMEOUT, _last=[0.0]) -> dict:
     """Wikipedia extract + thumbnail, cached on disk. Returns {} when unavailable.
 
     Wikimedia rate-limits anonymous callers hard (HTTP 429), so requests are spaced
@@ -164,12 +164,12 @@ def wiki_summary(cfg: Config, title: str, max_age: float | None = None,
         except ValueError:
             pass
     url = WIKI_SUMMARY + requests.utils.quote(title.replace(" ", "_"), safe="")
-    for attempt in range(4):
+    for attempt in range(attempts):
         gap = time.time() - _last[0]
         if gap < 0.6:
             time.sleep(0.6 - gap)
         try:
-            r = requests.get(url, timeout=TIMEOUT, headers={"User-Agent": user_agent(cfg)})
+            r = requests.get(url, timeout=timeout, headers={"User-Agent": user_agent(cfg)})
             _last[0] = time.time()
         except Exception as e:
             log.warning("wiki %s: %s", title, e)

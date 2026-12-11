@@ -187,3 +187,16 @@ th.s[data-on]:after { content:attr(data-on); color:var(--link); margin-left:.25r
   white-space:nowrap; }
 .pill { display:inline-block; background:var(--raised); border:1px solid var(--line-2);
   border-radius:999px; padding:.1rem .55rem; font-size:12px; margin:.15rem .2rem 0 0; }
+
+/* --- stock page ------------------------------------------------------------ */
+.stock-top { display:flex; justify-content:space-between; align-items:baseline; gap:1rem;
+  flex-wrap:wrap; }
+.stock-h { margin-bottom:.1rem; }
+.stock-name { font-weight:400; color:var(--ink-2); font-size:1.1rem; margin-left:.4rem; }
+.stock-desc { max-width:72ch; line-height:1.55; margin:.4rem 0 1.2rem; }
+.stock-charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:1rem; }
+.stock-charts .chartbox { margin:0 0 1rem; }
+a.mlink.tk { font-weight:600; text-decoration:none; color:inherit; }
+a.mlink.tk:hover { text-decoration:underline; }
+.stock-tbl td { white-space:nowrap; }
+.stock th.num, .stock th.s.num { text-align:right; }
