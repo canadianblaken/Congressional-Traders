@@ -14,7 +14,7 @@ import sys
 
 from . import (advise, alerts, annual, flags, assets, backtest, collect, committees,
                compliance, db, digest, finance, judiciary, jurisdiction, lag, leaders,
-               llm, lobbying, parserqa, peers, pipeline, prices, profiles, resolve, scorecard,
+               llm, lobbying, parserqa, peers, pipeline, prices, profiles, resolve, scans, scorecard,
                topics)
 from .config import CONFIG
 from .publish import render
@@ -235,6 +235,18 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--selftest", action="store_true")
 
+    p = sub.add_parser("scans", help="read House filings that are scanned paper "
+                       "with a vision model (needs Anthropic access)")
+    p.add_argument("--survey", action="store_true", help="count what is waiting; no model calls")
+    p.add_argument("--trial", type=int, metavar="PAGES",
+                   help="read this many pages from the busiest paper filers, store nothing")
+    p.add_argument("--model", default="haiku", help="haiku | sonnet | opus (default haiku)")
+    p.add_argument("--retry", default="sonnet", help="model for pages that fail the checks, or none")
+    p.add_argument("--limit", type=int, default=0, help="stop after this many filings")
+    p.add_argument("--budget", type=float, default=0.0, help="stop once this many dollars are spent")
+    p.add_argument("--undo", action="store_true", help="remove every scan-read trade")
+    p.add_argument("--selftest", action="store_true")
+
     p = sub.add_parser("watch", help="members and tickers you follow: alerts and the "
                        "digest report every trade they touch")
     p.add_argument("action", nargs="?", choices=("list", "add", "rm"), default="list")
@@ -448,6 +460,30 @@ def main(argv=None) -> int:
                              indent=2, default=str))
         else:
             sys.stdout.write(peers.to_markdown(d))
+        return 0
+    if args.cmd == "scans":
+        if args.selftest:
+            scans.selftest(CONFIG)
+            return 0
+        if args.undo:
+            with db.connect(CONFIG.db_path) as conn:
+                print(f"removed {scans.undo(conn)} scan-read trades")
+            return 0
+        if args.survey:
+            d = scans.survey(CONFIG)
+            print(f"{d['filings']} scanned filings, {d['pages']} pages waiting; "
+                  f"read so far: {d['read'][0]} filings, {d['read'][1]} trades, ${d['read'][2]:.2f}")
+            for m, usd in d["estimate"].items():
+                print(f"  first-pass estimate on {m}: ${usd:.2f} (before retries)")
+            for name, n in d["members"][:15]:
+                print(f"  {n:3d}  {name}")
+            return 0
+        model = scans.ALIASES.get(args.model, args.model)
+        retry = None if args.retry == "none" else scans.ALIASES.get(args.retry, args.retry)
+        if args.trial:
+            scans.trial(CONFIG, model, retry, pages=args.trial)
+        else:
+            scans.run(CONFIG, model, retry, limit_docs=args.limit, budget=args.budget)
         return 0
     if args.cmd == "watch":
         return watch_cmd(args)
