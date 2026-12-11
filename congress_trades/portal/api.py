@@ -9,6 +9,7 @@ import sqlite3
 from .. import annual
 from .. import db
 from .. import prices
+from .. import profiles
 from .. import scorecard
 from ..config import CONFIG
 
@@ -251,12 +252,15 @@ def _price_trend(sym: str, marks: list[dict]) -> dict:
             "buys": buys, "sells": sells}
 
 
-def api_ticker(sym: str, q: dict) -> dict:
+def api_ticker(sym: str, q: dict, allow_fetch: bool = True) -> dict:
     """Everything known about one name, for the click-through from a chart bar.
 
     Deliberately not windowed the way the chart is: you arrive here asking what the
     whole record on this ticker looks like, and a panel that silently inherited the
-    chart's date filter would answer a different question than the one asked."""
+    chart's date filter would answer a different question than the one asked.
+
+    `allow_fetch` lets a stock opened before the `profiles` step reached it look
+    its description up now. A read-only portal passes False: it writes nothing."""
     sym = (sym or "").strip().upper()
     if not sym or not re.fullmatch(r"[A-Z0-9.\-]{1,12}", sym):
         return {"error": "bad symbol"}
@@ -278,7 +282,9 @@ def api_ticker(sym: str, q: dict) -> dict:
             conn.close()
             return {"ticker": sym, "agg": {"n": 0}}
         sector = conn.execute(
-            "SELECT sector FROM ticker_sectors WHERE ticker = ?", (sym,)).fetchone()
+            """SELECT sector, COALESCE(company,'') company, COALESCE(sic_desc,'') sic_desc
+                 FROM ticker_sectors WHERE ticker = ?""", (sym,)).fetchone()
+        prof = db.profile(conn, sym)
         name = conn.execute(
             """SELECT asset_name FROM congress_trades
                 WHERE ticker = ? AND asset_name != '' ORDER BY LENGTH(asset_name)
@@ -298,16 +304,17 @@ def api_ticker(sym: str, q: dict) -> dict:
                       SUM(CASE WHEN LOWER(t.tx_type) LIKE 'b%' THEN t.amount_min
                                ELSE -t.amount_min END) net
                  FROM congress_trades t LEFT JOIN congress_members m ON m.member = t.member
-                WHERE t.ticker = ? GROUP BY t.member ORDER BY n DESC LIMIT 15""",
+                WHERE t.ticker = ? GROUP BY t.member ORDER BY n DESC""",
             (sym,)).fetchall()]
-        recent = [dict(r) for r in conn.execute(
-            """SELECT t.member, COALESCE(m.full_name,'') full_name, COALESCE(m.party,'') party,
-                      t.tx_type, t.tx_date,
-                      t.disclosed, t.amount_range, t.doc_url, r.ret_90, r.bench_90
+        trades = [dict(r) for r in conn.execute(
+            """SELECT t.id, t.member, COALESCE(m.full_name,'') full_name,
+                      COALESCE(m.party,'') party, t.chamber, t.tx_type, t.tx_date,
+                      t.disclosed, t.amount_min, t.amount_range, COALESCE(t.owner,'') owner,
+                      t.doc_url, r.ret_90, r.bench_90
                  FROM congress_trades t LEFT JOIN congress_members m ON m.member = t.member
                  LEFT JOIN trade_returns r ON r.trade_id = t.id
                 WHERE t.ticker = ?
-                ORDER BY COALESCE(NULLIF(t.disclosed,''), t.tx_date) DESC LIMIT 12""",
+                ORDER BY COALESCE(NULLIF(t.disclosed,''), t.tx_date) DESC, t.id DESC""",
             (sym,)).fetchall()]
         months = [dict(r) for r in conn.execute(
             """SELECT substr(COALESCE(NULLIF(disclosed,''), tx_date),1,7) ym,
@@ -332,13 +339,31 @@ def api_ticker(sym: str, q: dict) -> dict:
         alphas.sort()
         k = len(alphas)
         med = alphas[k // 2] if k % 2 else (alphas[k // 2 - 1] + alphas[k // 2]) / 2
-    for r in recent:
+    for r in trades:
         r["alpha"] = scorecard.alpha(r["tx_type"], r["ret_90"], r["bench_90"])
+        r["lag_days"] = _lag_days(r["tx_date"], r["disclosed"])
+    if prof is None and allow_fetch:
+        prof = profiles.fetch_one(CONFIG, sym)
+    profile = ({"title": prof.get("wiki_title", ""), "url": prof.get("wiki_url", ""),
+                "extract": prof.get("extract", "")}
+               if prof and prof.get("status") == "ok" else None)
     return {"ticker": sym, "asset_name": name["asset_name"] if name else "",
-            "sector": sector["sector"] if sector else "", "agg": a,
+            "sector": sector["sector"] if sector else "",
+            "company": sector["company"] if sector else "",
+            "sic_desc": sector["sic_desc"] if sector else "",
+            "profile": profile, "agg": a,
             "alpha_med": med, "alpha_n": len(alphas),
-            "members": members, "recent": recent, "months": months,
+            "members": members, "trades": trades, "months": months,
             "price": _price_trend(sym, marks)}
+
+
+def _lag_days(traded: str | None, disclosed: str | None) -> int | None:
+    """Days from the trade to its disclosure, or None when either date is unreadable."""
+    try:
+        return (dt.date.fromisoformat((disclosed or "")[:10])
+                - dt.date.fromisoformat((traded or "")[:10])).days
+    except ValueError:
+        return None
 
 
 def api_member(name: str) -> dict:

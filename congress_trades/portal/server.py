@@ -220,7 +220,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/timeline":
             self._json(api_timeline(q)); return
         if path == "/api/ticker":
-            self._json(api_ticker((q.get("symbol") or [""])[0], q)); return
+            self._json(api_ticker((q.get("symbol") or [""])[0], q,
+                                       allow_fetch=not MODE["read_only"])); return
         if path == "/api/member":
             self._json(api_member((q.get("name") or [""])[0])); return
         if path.startswith("/api/report/"):

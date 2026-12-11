@@ -123,6 +123,45 @@ finally:
     os.environ.pop("CONGRESS_HIDE_WATCHLIST", None)
 assert b"READ_ONLY=false" in pages.app_html()
 
+# --- the stock page's data: profile, SEC fallback, and every trade ----------
+import sqlite3  # noqa: E402
+from congress_trades import profiles  # noqa: E402
+from congress_trades.portal import api as papi  # noqa: E402
+_c = sqlite3.connect(f"file:{CONFIG.db_path}?mode=ro", uri=True)
+top_ticker = _c.execute("""SELECT ticker FROM congress_trades WHERE ticker != ''
+                            GROUP BY ticker ORDER BY COUNT(*) DESC LIMIT 1""").fetchone()[0]
+d = json.loads(get("/api/ticker?symbol=" + top_ticker)[2])
+assert {"company", "sic_desc", "profile", "trades"} <= set(d), sorted(d)
+assert len(d["trades"]) == d["agg"]["n"], "every trade, not a page of them"
+assert len(d["members"]) == d["agg"]["members"], "every member, not the top 15"
+assert {"tx_date", "disclosed", "amount_range", "amount_min", "owner", "doc_url",
+        "lag_days", "alpha", "member", "full_name", "party", "tx_type"} <= set(d["trades"][0])
+_ds = [t["disclosed"] or t["tx_date"] for t in d["trades"]]
+assert _ds == sorted(_ds, reverse=True), "newest disclosure first"
+z = json.loads(get("/api/ticker?symbol=ZZZZ9")[2])
+assert z["agg"]["n"] == 0 and not z.get("profile"), z
+assert json.loads(get("/api/ticker?symbol=BRK.B")[2]).get("error") is None
+
+# On-demand lookup: only when allowed (never on a read-only portal), and only for
+# a ticker that has trades but no profile row yet.
+_unseen = _c.execute("""SELECT ticker FROM congress_trades WHERE ticker != ''
+                          AND ticker NOT IN (SELECT ticker FROM ticker_profiles)
+                        LIMIT 1""").fetchone()
+_c.close()
+calls = []
+_real = profiles.fetch_one
+profiles.fetch_one = lambda cfg, t, write=True: calls.append(t) or None
+try:
+    papi.api_ticker("ZZZZ9", {}, allow_fetch=True)
+    assert calls == [], "no lookup for a ticker nobody traded"
+    if _unseen:
+        papi.api_ticker(_unseen[0], {}, allow_fetch=False)
+        assert calls == [], "read-only: no lookup"
+        papi.api_ticker(_unseen[0], {}, allow_fetch=True)
+        assert calls == [_unseen[0]], calls
+finally:
+    profiles.fetch_one = _real
+
 httpd.shutdown()
 print(f"ok: {len(PAGES)} pages and {len(APIS)} API routes answer; static, origin, job "
       "and read-only guards refuse")
