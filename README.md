@@ -1,4 +1,4 @@
-# congress-trades
+# Congressional Traders
 
 US congressional stock-trade disclosures, collected from the primary sources and
 turned into something you can actually read: a local web portal, a shareable
@@ -25,7 +25,12 @@ prices every trade against the market from the day it became public.
 **Explore and follow**
 - **Portal** (`./run.sh portal`) -- Overview, Trends, Explore and Watchlist, with
   every report one menu away. Click any month in a chart to list exactly those
-  buys or sells; click any member or stock for their full record.
+  buys or sells; click any member for their full record.
+- **Stock pages** -- every ticker, anywhere in the portal or the one-file page,
+  opens a page saying what the company is (the lead of its Wikipedia article)
+  and listing every trade Congress disclosed in it: who, when it was traded and
+  disclosed, the amount range, whose account, the filing lag, how it did against
+  the market, and a link to the filing.
 - **Watchlist** -- follow members, and the tickers you own. Any trade they touch
   raises an alert at any size and leads the daily digest.
 - **Alerts and an RSS feed** -- only what crossed a bar: very large, unusual for
@@ -84,8 +89,8 @@ prices every trade against the market from the day it became public.
 ## Quick start
 
 ```bash
-git clone https://github.com/canadianblaken/congress-trades.git
-cd congress-trades
+git clone https://github.com/canadianblaken/Congressional-Traders.git
+cd Congressional-Traders
 pip install -r requirements.txt        # one dependency; also needs pdftotext (see Install)
 echo "CONGRESS_CONTACT=you@example.com" > .env   # sec.gov refuses anonymous clients
 ./run.sh                               # collect, price and render (slow the first time)
@@ -99,7 +104,8 @@ echo "CONGRESS_CONTACT=you@example.com" > .env   # sec.gov refuses anonymous cli
 | [House Clerk](https://disclosures-clerk.house.gov/) | House PTR filings, and the annual FDRs in the same ZIP (debts, outside income, holdings, board seats) | none |
 | [Senate eFD](https://efdsearch.senate.gov/search/home/) | Senate PTR filings | terms handshake |
 | [unitedstates/congress-legislators](https://github.com/unitedstates/congress-legislators) | member identity, party, seat, committees | none |
-| [Wikipedia REST](https://en.wikipedia.org/api/rest_v1/) | biography and portrait | none |
+| [Wikipedia REST](https://en.wikipedia.org/api/rest_v1/) | biography and portrait; each company's description | none |
+| [Wikidata](https://query.wikidata.org/) | ticker → the company's Wikipedia article, through US exchange listings | none |
 | [SEC EDGAR](https://www.sec.gov/) | ticker → SIC industry classification | contact in User-Agent |
 | [Voteview](https://voteview.com/) | roll-call votes, party unity, DW-NOMINATE | none |
 | [Yahoo Finance chart API](https://finance.yahoo.com/) | daily closes, for forward returns | none |
@@ -142,8 +148,8 @@ congress_trades resolve` still overrides it for one run.
 ## Install
 
 ```bash
-git clone https://github.com/canadianblaken/congress-trades.git
-cd congress-trades
+git clone https://github.com/canadianblaken/Congressional-Traders.git
+cd Congressional-Traders
 pip install -r requirements.txt
 ```
 
@@ -179,6 +185,7 @@ first run does real work:
 | `backfill` | a few minutes | one ZIP per year from the House Clerk, then a PDF per filing |
 | `enrich` | a minute or two | roster, then one Wikipedia lookup per member |
 | `sectors` | under a minute | SEC EDGAR, one lookup per unseen ticker |
+| `profiles` | 15–20 minutes | Wikidata in batches, then one Wikipedia summary per company, rate-limited |
 | `prices` | **10–20 minutes** | one price series per ticker, ~1,300 of them, deliberately rate-limited |
 
 `prices` is the long one — expect the cold `all` above to take 15-25 minutes — and
@@ -231,8 +238,8 @@ python -m congress_trades.portal                # or ./run.sh portal — all of 
 Filings land on weekdays; member biographies barely change. A reasonable split:
 
 ```cron
-10 3 * * 1  cd /path/to/congress-trades && python -m congress_trades backfill --quiet
-10 4 * * *  cd /path/to/congress-trades && python -m congress_trades enrich --rotate 20 --quiet && python -m congress_trades publish
+10 3 * * 1  cd /path/to/Congressional-Traders && python -m congress_trades backfill --quiet
+10 4 * * *  cd /path/to/Congressional-Traders && python -m congress_trades enrich --rotate 20 --quiet && python -m congress_trades publish
 ```
 
 `--rotate N` re-checks the N least-recently-updated members, so a daily run cycles
@@ -575,7 +582,7 @@ Exits 1 on a quiet day, so a scheduled job can skip notifying entirely.
 `examples/nightly-refresh.sh` is a working runner built around that:
 
 ```cron
-30 5 * * *  /path/to/congress-trades/examples/nightly-refresh.sh
+30 5 * * *  /path/to/Congressional-Traders/examples/nightly-refresh.sh
 ```
 
 It collects, prices, re-renders, and always writes a dated note as a local
@@ -585,7 +592,7 @@ the headline goes to `NOTIFY_CMD` on stdin, so it carries no home-automation
 details of its own:
 
 ```bash
-NOTIFY_CMD='mail -s "Congress trades" you@example.com'
+NOTIFY_CMD='mail -s "Congressional Traders" you@example.com'
 NOTIFY_CMD='curl -sX POST -d @- https://ntfy.sh/your-topic'
 ```
 
@@ -624,6 +631,29 @@ are grouped in the output — one filing can carry twenty qualifying transaction
 and printing each buries everything else — while fingerprints stay per-trade so
 nothing is missed. Over six years of filings this averages well under one alert a
 day.
+
+## Stock pages
+
+```bash
+./run.sh profiles          # what each traded company is (also part of ./run.sh)
+```
+
+Click any ticker -- in Explore, the Watchlist, a Trends bar, a member's chart, a
+report table or the one-file page -- for that company's page: its description,
+headline numbers, price and monthly activity, every trade Congress disclosed in
+it (sortable), and every member who traded it. In the portal the address is
+`#/stock/AAPL`, so it can be bookmarked and Back works.
+
+Descriptions are the lead paragraph of the company's English Wikipedia article.
+The article is found through Wikidata's ticker-symbol statements on **US**
+listings (NYSE, Nasdaq, NYSE American, NYSE Arca, Cboe BZX, OTC), never by a
+text search -- "ALL" or "T" would match anything. When a symbol's US listings
+point at more than one article (a holding company and the airline it owns, say),
+the SEC's registered name picks the closest; with no clear winner the page shows
+the SEC name and industry instead of guessing. Tickers with no match are retried
+after 30 days; a failed request is retried on the next run. A stock opened in the
+portal before `profiles` reached it is looked up on the spot (not on a read-only
+portal, which writes nothing).
 
 ## The portal
 
@@ -686,8 +716,8 @@ To keep it running across reboots, a systemd user unit is enough (with
 ```ini
 # ~/.config/systemd/user/congress-portal.service
 [Service]
-WorkingDirectory=/path/to/congress-trades
-ExecStart=/path/to/congress-trades/run.sh portal --host 0.0.0.0
+WorkingDirectory=/path/to/Congressional-Traders
+ExecStart=/path/to/Congressional-Traders/run.sh portal --host 0.0.0.0
 Restart=on-failure          # a crash restarts it; the Stop button does not
 [Install]
 WantedBy=default.target
@@ -752,7 +782,7 @@ Five tools: `query_trades`, `member_scorecard`, `run_backtest`, `filing_lag`,
 `digest`. Register it with any MCP client — for Claude Code:
 
 ```bash
-claude mcp add congress-trades -- python3 -m congress_trades.mcp_server
+claude mcp add congressional-traders -- python3 -m congress_trades.mcp_server
 ```
 
 The point of it is not query access, it is **guardrails**. 33,000 rows sliced

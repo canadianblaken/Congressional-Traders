@@ -200,7 +200,7 @@ def tag(cfg=CONFIG, limit: int = 0, refresh: bool = False, dry_run: bool = False
     if not have_titles:
         raise SystemExit(
             "no meeting has a title yet, so there is nothing to tag. Run\n"
-            "  congress-trades topics --stage fetch --since 2025-01-01\n"
+            "  congressional-traders topics --stage fetch --since 2025-01-01\n"
             "first; it needs a free CONGRESS_API_KEY from "
             "https://api.congress.gov/sign-up/")
     s = llm.settings()

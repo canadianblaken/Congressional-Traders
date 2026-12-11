@@ -14,7 +14,7 @@ from congress_trades.sectors import sector_for_sic
 # sec.gov answers 403 when the User-Agent carries a bare URL; keep the plain
 # "name/version (contact)" shape.
 ua = user_agent(Config(contact="someone@example.com"))
-assert ua == "congress-trades/0.1 (someone@example.com)", ua
+assert ua == "congressional-traders/0.1 (someone@example.com)", ua
 assert "http" not in ua, "a URL in the UA makes sec.gov 403"
 assert "example.com" in user_agent(Config(contact=" example.com ")), "contact is trimmed"
 

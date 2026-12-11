@@ -454,7 +454,7 @@ function renderScore() {
   const el = $("#view-score");
   if (!rows.length) {
     el.innerHTML = `<div class="panel"><p class="empty">Nothing scored yet. Run
-      <code>congress-trades prices</code> to attach returns.</p></div>`;
+      <code>congressional-traders prices</code> to attach returns.</p></div>`;
     return;
   }
   // Sign is a mark, never the buy/sell colours: see common.css.

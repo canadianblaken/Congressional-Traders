@@ -1,4 +1,4 @@
-# Collected data and caches — rebuild with `congress-trades backfill`
+# Collected data and caches — rebuild with `congressional-traders backfill`
 *.db
 *.db-journal
 cache/

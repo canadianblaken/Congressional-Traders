@@ -558,7 +558,7 @@ def to_markdown(d: dict) -> str:
          "records are people who ran and lost, or ran for an office this project "
          "does not track; they were never supposed to match.",
          "- **A trade and a donation sharing a sector label says nothing about "
-         "timing.** Unlike `congress-trades timing`, this module does not check "
+         "timing.** Unlike `congressional-traders timing`, this module does not check "
          "whether the donation came before the trade, before the committee "
          "assignment, or years apart."]
     return "\n".join(L) + "\n"

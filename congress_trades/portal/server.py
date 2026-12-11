@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                 (q.get("msg") or [""])[0][:200]), "jobs"))
             return
         if path == "/overview":
-            self._send(shell("Congress Trades", overview(), ""))
+            self._send(shell("Congressional Traders", overview(), ""))
             return
 
         self._send(shell("Not found", '<div class="err">No such page.</div>'), code=404)

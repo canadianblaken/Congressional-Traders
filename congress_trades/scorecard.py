@@ -268,7 +268,7 @@ def to_markdown(rows: list[dict], horizon="90", limit=0) -> str:
               "their single most-traded ticker. A high share means the record is one "
               "bet, whatever the alpha says.",
               "",
-              "Out-of-sample check on all of this: `congress-trades backtest`."]
+              "Out-of-sample check on all of this: `congressional-traders backtest`."]
 
     L += ["", "## Best and worst single calls"]
     for m in shown:
@@ -290,7 +290,7 @@ def selftest(cfg=CONFIG):
     assert sector_alpha({"tx_type": "buy", "ret_90": 0.2, "sec_90": None}) is None
     assert alpha("sell", None, 0.05) is None and alpha("buy", 0.1, None) is None
     rows = members(cfg=cfg)
-    assert rows, "no members scored -- run `congress-trades prices` first"
+    assert rows, "no members scored -- run `congressional-traders prices` first"
     meds = [m["overall"]["med"] for m in rows]
     assert meds == sorted(meds, reverse=True), "not ranked by median alpha"
     assert all(m["overall"]["n"] >= MIN_TRADES for m in rows), "min sample not enforced"

@@ -66,7 +66,7 @@ def watch_cmd(args) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        prog="congress-trades",
+        prog="congressional-traders",
         description="Collect US congressional stock-trade disclosures and render them.")
     ap.add_argument("-v", "--verbose", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)

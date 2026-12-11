@@ -40,9 +40,9 @@ This is deliberately NOT a pipeline stage. It reads the cache and writes only
 its own findings table; it never edits a trade, and no collection run depends on
 it. It is a thing you run periodically and read:
 
-    congress-trades parser-qa --scan            # the exact pass, all filings
-    congress-trades parser-qa --sample 25       # ...and ask a model about 25
-    congress-trades parser-qa --doc 20030803    # one filing, in detail
+    congressional-traders parser-qa --scan            # the exact pass, all filings
+    congressional-traders parser-qa --sample 25       # ...and ask a model about 25
+    congressional-traders parser-qa --doc 20030803    # one filing, in detail
 """
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ def scan(cfg=CONFIG, quiet: bool = False) -> dict:
     if not docs:
         raise SystemExit(
             f"no cached filing texts in {cfg.cache_dir}. Run\n"
-            "  congress-trades backfill --chamber house\nfirst.")
+            "  congressional-traders backfill --chamber house\nfirst.")
     gaps, total = [], 0
     for doc in docs:
         r = scan_one(text_for(doc, cfg))
@@ -388,7 +388,7 @@ def stored_to_text(cfg=CONFIG) -> str:
         return ("\nNo filing has been audited by a model yet. The scan above "
                 "counts with the parser's own pattern, so it cannot see a "
                 "transaction written in a layout that pattern never matches.\n"
-                "  congress-trades parser-qa --sample 25\n")
+                "  congressional-traders parser-qa --sample 25\n")
     L = [f"\nModel audits so far: {s['audited']:,} of {s['cached']:,} cached "
          f"filings, by {', '.join(s['models']) or 'an unrecorded model'}.",
          f"  {s['claimed']:,} row(s) claimed missing, {s['verified']:,} "

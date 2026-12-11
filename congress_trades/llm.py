@@ -397,7 +397,7 @@ def check(s: Settings | None = None, timeout: int = 120) -> int:
     an endpoint that ignores a JSON schema still answers, plausibly, and the
     damage only shows up as labels outside their vocabulary much later.
 
-        congress-trades llm
+        congressional-traders llm
     """
     s = s or settings()
     print(f"provider     {s.provider}")
