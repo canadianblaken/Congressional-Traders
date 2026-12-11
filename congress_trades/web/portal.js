@@ -5,7 +5,7 @@ const pct=v=>v==null?'':(v>0?'+':'')+(v*100).toFixed(1)+'%';
 const cls=v=>v==null?'num':(v>0?'num up':v<0?'num down':'num');
 const dirTag=t=>{ const k=(t||'').toLowerCase(); const c=k.startsWith('b')?'buy':k.startsWith('s')?'sell':'exchange';
   return `<span class="tag ${c}">${esc(t||'')}</span>`; };
-let facets={members:[],tickers:[]};
+let facets={members:[],tickers:[],groups:[]};
 
 // --- routing ---------------------------------------------------------------
 // Four places you go daily, then every report in one grouped menu, and Maintenance
@@ -175,7 +175,7 @@ function monthBars(id,r,buy,sell,fmt,extra){
 // window's own cut, because the first month plotted is usually partial.
 function openMonth(ym,sell,since,extra){
   Object.assign(st,{q:'',member:'',ticker:'',chamber:'',floor:'',tickered:'0',watched:'0',
-    type:sell?'sell':'buy',since:[ym+'-01',since||''].sort()[1],
+    owner:'',group:'',late:'0',type:sell?'sell':'buy',since:[ym+'-01',since||''].sort()[1],
     // the month's real last day: a date picker cannot show "2026-09-31"
     until:`${ym}-${String(new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate()).padStart(2,'0')}`,
     sort:'date',dir:'desc',offset:0},extra||{});
@@ -190,6 +190,7 @@ function clickMonth(r,since,extra){ return {
 
 // --- explorer --------------------------------------------------------------
 const st={q:'',member:'',ticker:'',chamber:'',type:'',floor:'',since:'',until:'',tickered:'0',watched:'0',
+  owner:'',group:'',late:'0',
   sort:'date',dir:'desc',offset:0,limit:100};
 let timer=null;
 
@@ -197,8 +198,8 @@ async function explore(){
   if(!facets.members.length) facets=await (await fetch('/api/facets')).json();
   // On a phone the results come first: the filters fold into one line that says
   // how many are set. On a desk they stay open.
-  const nset=['q','member','ticker','chamber','type','floor','since','until'].filter(k=>st[k]).length
-    +(st.tickered==='1')+(st.watched==='1');
+  const nset=['q','member','ticker','chamber','type','owner','group','floor','since','until'].filter(k=>st[k]).length
+    +(st.tickered==='1')+(st.watched==='1')+(st.late==='1');
   app.innerHTML=`<details class="fbox"${innerWidth>700?' open':''}><summary>Filters${
     nset?` <span class="note">(${nset} set)</span>`:''}</summary><div class="filters">
     <div><label>search</label><input id="f-q" placeholder="member, ticker, asset" value="${esc(st.q)}"></div>
@@ -212,11 +213,18 @@ async function explore(){
       ['','House','Senate'].map(c=>`<option value="${c}"${st.chamber===c?' selected':''}>${c||'both'}</option>`).join('')}</select></div>
     <div><label>type</label><select id="f-type">${
       ['','buy','sell'].map(c=>`<option value="${c}"${st.type===c?' selected':''}>${c||'any'}</option>`).join('')}</select></div>
+    <div><label>owner</label><select id="f-owner">${
+      ['','Self','Spouse','Joint','Dependent','Child'].map(c=>`<option value="${c}"${st.owner===c?' selected':''}>${c||'any'}</option>`).join('')}</select></div>
+    ${(facets.groups||[]).length?`<div><label>group</label><select id="f-group"><option value="">any</option>${
+      facets.groups.map(g=>`<option value="${g.id}"${String(st.group)===String(g.id)?' selected':''}>${
+        g.id}. ${esc(g.label)} (${g.n})</option>`).join('')}</select></div>`:''}
     <div><label>min amount</label><input id="f-floor" inputmode="numeric" placeholder="any" value="${esc(st.floor)}"></div>
     <div><label>since</label><input id="f-since" type="date" value="${esc(st.since)}"></div>
     <div><label>until</label><input id="f-until" type="date" value="${esc(st.until)}"></div>
     <div class="chk"><input type="checkbox" id="f-tickered"${st.tickered==='1'?' checked':''}>
       <label style="margin:0;text-transform:none;font-size:13px">tickered only</label></div>
+    <div class="chk"><input type="checkbox" id="f-late"${st.late==='1'?' checked':''}>
+      <label style="margin:0;text-transform:none;font-size:13px">late only (&gt;45d)</label></div>
     ${READ_ONLY?'':`<div class="chk"><input type="checkbox" id="f-watched"${st.watched==='1'?' checked':''}>
       <label style="margin:0;text-transform:none;font-size:13px">watched only</label></div>`}
   </div></details><div id="rows"><div class="spin">loading...</div></div>`;
@@ -229,6 +237,7 @@ async function explore(){
   bind('#f-type','type','change'); bind('#f-floor','floor','input');
   bind('#f-since','since','input'); bind('#f-until','until','input');
   bind('#f-tickered','tickered','change'); bind('#f-watched','watched','change');
+  bind('#f-owner','owner','change'); bind('#f-group','group','change'); bind('#f-late','late','change');
   rows();
 }
 
@@ -240,7 +249,7 @@ async function rows(){
   if(d.error){ box.innerHTML=`<div class="err">${esc(d.error)}</div>`; return; }
   if(!d.rows.length){ box.innerHTML='<p class="note">Nothing matches those filters.</p>'; return; }
   const cols=[['date','disclosed'],['member','member'],['ticker','ticker'],['','asset'],
-    ['','type'],['amount','amount'],['ret','90d ret'],['alpha','alpha']];
+    ['','type'],['','owner'],['amount','amount'],['lag','filing lag'],['ret','90d ret'],['alpha','alpha']];
   const th=cols.map(([k,l])=>k?`<th class="s" data-k="${k}"${st.sort===k?` data-on="${
     st.dir==='asc'?'^':'v'}"`:''}>${l}</th>`:`<th>${l}</th>`).join('');
   const body=d.rows.map(r=>`<tr>
@@ -250,7 +259,10 @@ async function rows(){
     <td>${r.ticker?tkLink(r.ticker):'<span class="note">-</span>'}</td>
     <td>${esc((r.asset_name||'').slice(0,54))}</td>
     <td>${dirTag(r.tx_type)}</td>
+    <td class="note">${esc(r.owner||'')}</td>
     <td class="num">${esc(r.amount_range||'')}</td>
+    <td class="num${r.lag>45?' lateflag':''}"${r.lag>45?' title="disclosed after the 45-day deadline"':''}>${
+      r.lag==null||r.lag<0?'-':r.lag+'d'}</td>
     <td class="${cls(r.ret_90)}">${pct(r.ret_90)}</td>
     <td class="${cls(r.alpha)}">${pct(r.alpha)}</td></tr>`).join('');
   const from=d.offset+1, to=Math.min(d.offset+d.limit,d.total);
@@ -391,6 +403,7 @@ async function member(name){
       <p class="note">Bar length is how many disclosures; aqua is net buying, orange net selling.</p>
       <div class="canvas-wrap" id="w-mem" style="height:${Math.min(d.top.length,12)*22+30}px">
         <canvas id="c-mem"></canvas></div>`:''}
+    ${peerBlock(d.peers)}
     ${(d.committees||[]).length?`<h3>Committees</h3><div>${d.committees.map(c=>
       `<span class="pill">${esc(c.name||'')}</span>`).join('')}</div>`:''}
     ${d.wiki_url?`<p style="margin-top:1rem"><a href="${esc(d.wiki_url)}" target="_blank" rel="noopener">Wikipedia</a></p>`:''}
@@ -420,7 +433,29 @@ async function member(name){
   $('#closep').onclick=()=>el.remove();
   $('#onlyme').onclick=()=>{ st.member=name; st.offset=0; el.remove();
     if(location.hash!=='#/explore') location.hash='#/explore'; else explore(); };
+  const grp=$('#mygroup');
+  if(grp) grp.onclick=()=>{ Object.assign(st,{member:'',group:grp.dataset.g,offset:0}); el.remove();
+    if(location.hash!=='#/explore') location.hash='#/explore'; else explore(); };
+  el.querySelectorAll('.peers .mlink').forEach(e=>e.onclick=()=>member(e.dataset.m));
   watchButton($('#watchme'));
+}
+
+// Who trades like this member: their trading group (by what they trade) and the
+// people they trade in step with (same name, same direction, within 30 days).
+function peerBlock(p){
+  if(!p) return '';
+  const who=x=>`<span class="mlink ${pc(x.party)}" data-m="${esc(x.member)}">${esc(x.full_name)}</span>`;
+  const g=p.group;
+  return `<div class="peers"><h3>Trades like</h3>
+    ${g?`<p><b>Group ${g.id}: ${esc(g.label)}</b> <span class="note">(${g.size} members${
+      g.shared.length?`; most trade ${esc(g.shared.slice(0,5).join(', '))}`:''})</span>
+      <button id="mygroup" data-g="${g.id}">show the group's trades</button></p>`
+      :'<p class="note">In no trading group: their own style.</p>'}
+    ${(p.like||[]).length?`<p><span class="note">Most similar picks:</span> ${
+      p.like.slice(0,4).map(x=>`${who(x)} <span class="note">${Math.round(100*x.sim)}%</span>`).join(', ')}</p>`:''}
+    ${(p.in_step||[]).length?`<p><span class="note">Trades in step with:</span> ${
+      p.in_step.slice(0,3).map(x=>`${who(x)} <span class="note">(${esc(x.moves.slice(0,3).join(', '))})</span>`).join('; ')}</p>`:''}
+  </div>`;
 }
 
 // --- glossary hover layer --------------------------------------------------

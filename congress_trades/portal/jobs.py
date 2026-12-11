@@ -40,10 +40,23 @@ REPORTS: dict[str, dict] = {
                   "blurb": "Who is trading and who is parking."},
     "alerts":    {"group": "briefings", "title": "Alerts",    "args": {"days": int}, "defaults": {"days": 14},
                   "blurb": "What crossed a bar recently. Never marks anything seen."},
+    "active":    {"group": "briefings", "title": "Most active", "args": {"days": int, "limit": int},
+                  "defaults": {"days": 0, "limit": 50},
+                  "blurb": "Who discloses the most: trades, volume, distinct names, "
+                           "owner mix and late share per member."},
+    "peers":     {"group": "briefings", "title": "Trading groups",
+                  "args": {"days": int, "min-trades": int},
+                  "defaults": {"days": 1095, "min-trades": 10},
+                  "blurb": "Members grouped by what they trade, and the pairs who "
+                           "trade the same names at the same time."},
     "flags":     {"group": "accountability", "title": "Flags", "args": {}, "defaults": {},
                   "blurb": "Per member, side by side: late filings, trades in sectors "
                            "their committees oversee, PAC money from those sectors, and "
                            "large bets no other member made. Facts, not a score."},
+    "spouse":    {"group": "accountability", "title": "Spouse desk",
+                  "args": {"days": int, "min-trades": int}, "defaults": {"days": 0, "min-trades": 20},
+                  "blurb": "Members ranked by the share of their trades held by a "
+                           "spouse, dependent or child."},
     "compliance": {"group": "accountability", "title": "Compliance", "args": {}, "defaults": {},
                    "blurb": "Filings past the STOCK Act's 45-day deadline, by member "
                             "and the most extreme cases."},

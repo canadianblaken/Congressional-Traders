@@ -67,7 +67,7 @@ def post(path, body=b"{}", headers=None):
         return e.code, json.loads(e.read())
 
 
-PAGES = ["/", "/jobs", "/page", "/feed.xml", "/r/compliance", "/r/flags", "/r/scorecard?limit=5",
+PAGES = ["/", "/jobs", "/page", "/feed.xml", "/r/compliance", "/r/flags", "/r/active", "/r/spouse", "/r/peers", "/r/scorecard?limit=5",
          "/static/portal.js", "/static/portal.css", "/static/common.js"]
 APIS = ["/status", "/api/stats", "/api/jobs", "/api/model", "/api/facets", "/api/names",
         "/api/watch", "/api/trades?limit=3&watched=1",
@@ -151,6 +151,7 @@ assert json.loads(get("/api/ticker?symbol=BRK.B")[2]).get("error") is None
 # a ticker that has trades but no profile row yet.
 _unseen = _c.execute("""SELECT ticker FROM congress_trades WHERE ticker != ''
                           AND ticker NOT IN (SELECT ticker FROM ticker_profiles)
+                          AND ticker NOT GLOB '*[^A-Z0-9.-]*'   -- a symbol the API accepts
                         LIMIT 1""").fetchone()
 _c.close()
 calls = []

@@ -8,6 +8,7 @@ import sqlite3
 
 from .. import annual
 from .. import db
+from .. import peers
 from .. import prices
 from .. import profiles
 from .. import scorecard
@@ -44,7 +45,13 @@ def stats() -> dict:
 
 SORTS = {"date": "COALESCE(NULLIF(t.disclosed,''), t.tx_date)", "tx": "t.tx_date",
          "member": "t.member", "ticker": "t.ticker", "amount": "t.amount_min",
-         "ret": "r.ret_90", "alpha": "alpha(t.tx_type, r.ret_90, r.bench_90)"}
+         "ret": "r.ret_90", "alpha": "alpha(t.tx_type, r.ret_90, r.bench_90)",
+         "lag": "JULIANDAY(NULLIF(t.disclosed,'')) - JULIANDAY(NULLIF(t.tx_date,''))"}
+LATE_DAYS = 45          # compliance.STATUTORY_DAYS; a negative lag is a bad date, not early
+
+
+def _peers():
+    return _cached("peers", peers.build)
 
 
 def _ro():
@@ -86,6 +93,13 @@ def api_trades(q: dict) -> dict:
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", until):
         where.append("COALESCE(NULLIF(t.disclosed,''), t.tx_date) <= ?")
         params.append(until)
+    if (q.get("late") or [""])[0] == "1":
+        where.append(f"({SORTS['lag']}) > {LATE_DAYS}")
+    group = (q.get("group") or [""])[0]
+    if re.fullmatch(r"\d{1,4}", group):
+        filers = peers.group_filers(_peers() or {"groups": [], "filers": {}}, int(group))
+        where.append(f"t.member IN ({','.join('?' * len(filers))})" if filers else "0")
+        params += filers
     if (q.get("tickered") or [""])[0] == "1":
         where.append("t.ticker != ''")
     if (q.get("watched") or [""])[0] == "1":
@@ -112,7 +126,8 @@ def api_trades(q: dict) -> dict:
         rows = conn.execute(
             f"""SELECT t.id, t.chamber, t.member, m.full_name, m.party, t.ticker,
                        t.asset_name, t.tx_type, t.tx_date, t.disclosed, t.amount_range,
-                       t.amount_min, t.doc_url, r.ret_90, r.bench_90
+                       t.amount_min, t.doc_url, r.ret_90, r.bench_90, t.owner,
+                       CAST({SORTS['lag']} AS INTEGER) lag
                 {sql_from} ORDER BY {sort} {desc} NULLS LAST LIMIT ? OFFSET ?""",
             [*params, limit, offset]).fetchall()
         out = [dict(r) for r in rows]
@@ -190,7 +205,10 @@ def api_facets() -> dict:
             """SELECT ticker, COUNT(*) n FROM congress_trades WHERE ticker != ''
                 GROUP BY ticker ORDER BY n DESC LIMIT 400""").fetchall()]
         conn.close()
-        return {"members": members, "tickers": tickers}
+        pg = _peers() or {"groups": []}
+        groups = [{"id": g["id"], "label": g["label"], "n": len(g["members"])}
+                  for g in pg["groups"]]
+        return {"members": members, "tickers": tickers, "groups": groups}
     except sqlite3.Error as e:
         return {"members": [], "tickers": [], "error": str(e)}
 
@@ -400,6 +418,8 @@ def api_member(name: str) -> dict:
         prof["compliance"] = _member_compliance(name)
         prof["finance"] = _member_finance(prof.get("bioguide"))
         prof["score"] = _member_score(name)
+        pg = _peers()
+        prof["peers"] = peers.for_member(pg, name) if pg else None
         return prof
     except sqlite3.Error as e:
         return {"error": str(e)}

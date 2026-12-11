@@ -13,8 +13,8 @@ import logging
 import sys
 
 from . import (advise, alerts, annual, flags, assets, backtest, collect, committees,
-               compliance, db, digest, finance, judiciary, jurisdiction, lag,
-               llm, lobbying, parserqa, pipeline, prices, profiles, resolve, scorecard,
+               compliance, db, digest, finance, judiciary, jurisdiction, lag, leaders,
+               llm, lobbying, parserqa, peers, pipeline, prices, profiles, resolve, scorecard,
                topics)
 from .config import CONFIG
 from .publish import render
@@ -215,6 +215,26 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--selftest", action="store_true")
 
+    p = sub.add_parser("active", help="most active traders: count, volume, names, "
+                       "owner mix and late share per member")
+    p.add_argument("--days", type=int, default=0, help="window in days (0 = all)")
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("spouse", help="spouse desk: members ranked by the share of "
+                       "trades held by a spouse, dependent or child")
+    p.add_argument("--days", type=int, default=0, help="window in days (0 = all)")
+    p.add_argument("--min-trades", type=int, default=20)
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("peers", help="trading groups: who trades the same kinds of "
+                       "names, and who trades in step")
+    p.add_argument("--days", type=int, default=peers.DAYS, help="window in days (0 = all)")
+    p.add_argument("--min-trades", type=int, default=peers.MIN_TRADES)
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--selftest", action="store_true")
+
     p = sub.add_parser("watch", help="members and tickers you follow: alerts and the "
                        "digest report every trade they touch")
     p.add_argument("action", nargs="?", choices=("list", "add", "rm"), default="list")
@@ -408,6 +428,26 @@ def main(argv=None) -> int:
             print(json.dumps(d, indent=2, default=str))
         else:
             sys.stdout.write(flags.to_markdown(d))
+        return 0
+    if args.cmd in ("active", "spouse"):
+        d = (leaders.active(args.days, args.limit, CONFIG) if args.cmd == "active"
+             else leaders.spouse(args.days, args.min_trades, args.limit, CONFIG))
+        if args.json:
+            print(json.dumps(d, indent=2, default=str))
+        else:
+            sys.stdout.write(leaders.active_markdown(d) if args.cmd == "active"
+                             else leaders.spouse_markdown(d))
+        return 0
+    if args.cmd == "peers":
+        if args.selftest:
+            peers.selftest(CONFIG)
+            return 0
+        d = peers.build(args.days, args.min_trades, cfg=CONFIG)
+        if args.json:
+            print(json.dumps({k: v for k, v in d.items() if k not in ("like", "filers")},
+                             indent=2, default=str))
+        else:
+            sys.stdout.write(peers.to_markdown(d))
         return 0
     if args.cmd == "watch":
         return watch_cmd(args)

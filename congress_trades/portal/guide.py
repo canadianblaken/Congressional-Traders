@@ -175,6 +175,39 @@ GUIDES: dict[str, dict[str, str]] = {
         "careful": "There is no overall score on purpose, and one late filing in a "
                    "hundred raises a flag. Read the numbers, not the count.",
     },
+    "r/active": {
+        "what": "Members ranked by how many trades they disclosed, with the dollar "
+                "volume, how many different names, their favourite name, and how much "
+                "was held by someone else or filed late.",
+        "why": "It shows who is actually trading a lot, which is where most of the "
+               "other reports get their numbers.",
+        "use": "Open a busy member to see what they trade, then check the Spouse desk "
+               "and Scoreboard for how to read their record.",
+        "careful": "Trading a lot is not trading well, and volume is a lower bound "
+                   "because filings give a dollar range, not an exact amount.",
+    },
+    "r/spouse": {
+        "what": "Members ranked by the share of their trades held by a spouse, "
+                "dependent or child. Joint accounts get their own column.",
+        "why": "A member whose trades are all a spouse's may not have chosen any of "
+               "them, which changes how to read their record.",
+        "use": "Before judging a member on the Scoreboard, check here whose account "
+               "the trades came from.",
+        "careful": "These trades are rightly disclosed: the law covers spouses. A high "
+                   "share is a fact about the account, not a sign of hiding anything.",
+    },
+    "r/peers": {
+        "what": "Members grouped by what they trade (sector mix and shared names), "
+                "and a list of pairs who bought or sold the same names within 30 days "
+                "of each other.",
+        "why": "It lumps together members who make similar trades, so you can follow "
+               "a whole group rather than one person at a time.",
+        "use": "Pick a group in Explore's group filter to see every trade it made, or "
+               "open a member to see who trades most like them.",
+        "careful": "Most groups are a kind of account, such as broker-run diversified "
+                   "portfolios, not people working together. Being in step is about "
+                   "dates, not intent.",
+    },
     "r/compliance": {
         "what": "Trades disclosed after the STOCK Act's 45-day deadline, by member, "
                 "plus the most extreme cases.",
