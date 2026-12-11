@@ -14,7 +14,7 @@ import sys
 
 from . import (advise, alerts, annual, flags, assets, backtest, collect, committees,
                compliance, db, digest, finance, judiciary, jurisdiction, lag,
-               llm, lobbying, parserqa, pipeline, prices, resolve, scorecard,
+               llm, lobbying, parserqa, pipeline, prices, profiles, resolve, scorecard,
                topics)
 from .config import CONFIG
 from .publish import render
@@ -85,6 +85,11 @@ def main(argv=None) -> int:
     p.add_argument("--quiet", action="store_true")
 
     p = sub.add_parser("sectors", help="classify tickers by SEC industry code")
+    p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--quiet", action="store_true")
+
+    p = sub.add_parser("profiles", help="what each traded company is, from Wikipedia "
+                       "(found through Wikidata's ticker listings)")
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--quiet", action="store_true")
 
@@ -312,6 +317,8 @@ def main(argv=None) -> int:
                                args.refresh_roster, args.quiet)
     if args.cmd == "sectors":
         return pipeline.tag_sectors(CONFIG, args.limit, args.quiet)
+    if args.cmd == "profiles":
+        return profiles.run(CONFIG, args.limit, args.quiet)
     if args.cmd == "votes":
         return pipeline.score_votes(CONFIG, args.congress)
     if args.cmd == "prices":
@@ -532,6 +539,7 @@ def main(argv=None) -> int:
                    assets.repair_tickers(CONFIG, quiet=args.quiet),
                    pipeline.enrich(CONFIG, rotate=args.rotate, quiet=args.quiet),
                    pipeline.tag_sectors(CONFIG, quiet=args.quiet),
+                   profiles.run(CONFIG, quiet=args.quiet),
                    pipeline.score_votes(CONFIG),
                    prices.compute(CONFIG, quiet=args.quiet)):
             if rc:

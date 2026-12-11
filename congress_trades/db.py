@@ -367,6 +367,19 @@ CREATE TABLE IF NOT EXISTS watchlist (
     added  TEXT NOT NULL,
     PRIMARY KEY (kind, value)
 );
+
+-- What a company is, in a sentence or three: the lead of its English Wikipedia
+-- article, found through Wikidata's ticker-symbol statements. 'miss' means
+-- Wikidata answered and had no US-listed match, so the ticker is not retried
+-- every run; a failed request stores nothing and is simply tried again.
+CREATE TABLE IF NOT EXISTS ticker_profiles (
+    ticker     TEXT PRIMARY KEY,
+    wiki_title TEXT,
+    wiki_url   TEXT,
+    extract    TEXT,
+    status     TEXT NOT NULL CHECK (status IN ('ok', 'miss')),
+    fetched_at TEXT
+);
 """
 
 
@@ -595,6 +608,29 @@ def upsert_sector(conn: sqlite3.Connection, rec: dict) -> None:
 
 def all_sectors(conn: sqlite3.Connection) -> dict[str, dict]:
     return {r["ticker"]: dict(r) for r in conn.execute("SELECT * FROM ticker_sectors")}
+
+
+def upsert_profile(conn: sqlite3.Connection, ticker: str, rec: dict) -> None:
+    conn.execute(
+        """INSERT INTO ticker_profiles (ticker, wiki_title, wiki_url, extract, status, fetched_at)
+           VALUES (?,?,?,?,?,?)
+           ON CONFLICT(ticker) DO UPDATE SET
+             wiki_title=excluded.wiki_title, wiki_url=excluded.wiki_url,
+             extract=excluded.extract, status=excluded.status,
+             fetched_at=excluded.fetched_at""",
+        (ticker, rec.get("wiki_title", ""), rec.get("wiki_url", ""),
+         rec.get("extract", ""), rec["status"], utcnow()))
+
+
+def all_profiles(conn: sqlite3.Connection) -> dict[str, dict]:
+    """Found profiles only, keyed by ticker. Misses are bookkeeping, not content."""
+    return {r["ticker"]: dict(r) for r in conn.execute(
+        "SELECT * FROM ticker_profiles WHERE status = 'ok'")}
+
+
+def profile(conn: sqlite3.Connection, ticker: str) -> dict | None:
+    r = conn.execute("SELECT * FROM ticker_profiles WHERE ticker = ?", (ticker,)).fetchone()
+    return dict(r) if r else None
 
 
 def member_medians(conn: sqlite3.Connection, floor: int) -> dict[str, float]:
