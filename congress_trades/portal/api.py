@@ -31,6 +31,7 @@ def stats() -> dict:
             "priced": one("SELECT COUNT(*) FROM trade_returns WHERE ret_90 IS NOT NULL"),
             "tickers": one("SELECT COUNT(DISTINCT ticker) FROM congress_trades WHERE ticker != ''"),
             "latest": one("SELECT MAX(disclosed) FROM congress_trades"),
+            "first": one("SELECT MIN(disclosed) FROM congress_trades WHERE disclosed != ''"),
             "contact": bool(CONFIG.contact),
         }
         conn.close()
@@ -497,10 +498,11 @@ def api_late_months(q: dict) -> dict:
     if not CONFIG.db_path.exists():
         return {"rows": []}
     cut = _cut(q, "730")
+    ch = (q.get("chamber") or [""])[0]
     months: dict[str, dict] = {}
     for r in _wt()["rows"]:
         d = _dated(r)
-        if not d or d < cut:
+        if not d or d < cut or (ch in ("House", "Senate") and r["chamber"] != ch):
             continue
         m = months.setdefault(d[:7], {"ym": d[:7], "total": 0, "late": 0, "flagged": 0,
                                       "_by": {}})

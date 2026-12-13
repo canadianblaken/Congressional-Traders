@@ -7,6 +7,20 @@ Shown on hover only when noob mode is on, so the default view stays terse.
 """
 
 GUIDES: dict[str, dict[str, str]] = {
+    "member": {
+        "what": "One member of Congress: who they are, how many trades they disclosed, "
+                "how many went public after the 45 days the law allows, and a chart of "
+                "each quarter's disclosures split into on time and late.",
+        "why": "Late disclosure is the part of the record the member controls. A tall "
+               "red column is usually a batch of old trades filed at once, which tells "
+               "you the public learned about them months or years afterwards.",
+        "use": "Click a stock chip to see who else traded it, or open their trades in "
+               "Explore. Hover a wait marked * to see why it may be wrong.",
+        "careful": "Late is a fact about the dates on the filing, not a finding of "
+                   "wrongdoing: fees can be waived, and trades from before someone took "
+                   "office don't fall under the 45-day rule. Those are marked *, not "
+                   "counted as late.",
+    },
     "stock": {
         "what": "One company: what it is (from Wikipedia), how Congress has traded it "
                 "overall, its price, and below that every single disclosed trade in it "
@@ -21,7 +35,8 @@ GUIDES: dict[str, dict[str, str]] = {
                    "was found the SEC's name and industry are shown instead. Amounts "
                    "are ranges, so every total is a floor, and the trade date is what "
                    "the member reported -- the public learned of it on the disclosure "
-                   "date, which is the date returns are measured from.",
+                   "date, which is the date returns are measured from. A wait marked * "
+                   "looks wrong; hover it to see why.",
     },
     "": {
         "what": "A summary of everything collected: how many trades Congress has "

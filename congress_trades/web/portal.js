@@ -40,7 +40,7 @@ const NOOB_KEY='congress-trades-noob';
 let NOOB=false; try{ NOOB=localStorage.getItem(NOOB_KEY)==='1'; }catch(e){}
 function guidebar(cur){
   const g=$('#guidebar'); if(!g) return;
-  const key=cur.startsWith('stock/')?'stock':cur.startsWith('r/')||TABS[cur]?cur:'';
+  const key=cur.startsWith('stock/')?'stock':cur.startsWith('member/')?'member':cur.startsWith('r/')||TABS[cur]?cur:'';
   g.innerHTML=NOOB&&GUIDES[key]?`<span class="guide-chip" tabindex="0" data-guide="${esc(key)}">
     How to use this ${cur.startsWith('r/')?'report':'page'}</span>`:'';
 }
@@ -57,6 +57,7 @@ async function route(){
   if(cur==='jobs'&&!READ_ONLY) return jobs();
   if(cur.startsWith('r/')) return report(cur.slice(2));
   if(cur.startsWith('stock/')) return stockPage(decodeURIComponent(cur.slice(6)).toUpperCase());
+  if(cur.startsWith('member/')) return memberPage(decodeURIComponent(cur.slice(7)));
   return overview();
 }
 addEventListener('hashchange',route);
@@ -87,36 +88,6 @@ async function linkTickers(root){
       if(m&&NAMES[m[1]]) td.innerHTML=tkLink(m[1])+esc(m[2]||'');
     }));
   });
-}
-
-// --- overview --------------------------------------------------------------
-async function overview(){
-  app.innerHTML='<div class="spin">loading...</div>';
-  const s=await (await fetch('/api/stats')).json();
-  if(!s||!s.trades){ app.innerHTML='<div class="err"><b>No data yet.</b><p>Press '+
-    '<b>Refresh data</b> above. The first pass takes 15-25 minutes, almost all of it '+
-    'rate-limited price fetches.</p></div>'; return; }
-  const tiles=[['trades','disclosures'],['members','members'],['priced','with 90d returns'],
-    ['tickers','distinct tickers']].map(([k,l])=>
-    `<div class="stat"><b>${(s[k]||0).toLocaleString()}</b><span>${l}</span></div>`).join('')
-    +(s.latest?`<div class="stat"><b>${esc(s.latest)}</b><span>latest disclosure</span></div>`:'');
-  const cards=Object.entries(REPORTS).map(([k,v])=>
-    `<a class="card" href="#/r/${k}" data-guide="r/${k}"><b>${esc(v.title)}</b><span>${esc(v.blurb)}</span></a>`).join('');
-  app.innerHTML=`<div class="stats">${tiles}</div>${persistenceCallout(s.persistence)}
-    <div class="chartbox"><h2>Recent activity</h2>
-      <p class="cap">Disclosures per month over the last two years: buys above the line, sells below.
-        <a href="#/trends">Open Trends</a> for top names and a longer window.</p>
-      <div class="canvas-wrap" id="w-act"><canvas id="c-act"></canvas></div></div>
-    <p><a href="#/explore"><b>Explore every disclosure</b></a> - filter and sort all
-    ${(s.trades||0).toLocaleString()} of them live, and click any member for their record.</p>
-    <h2>Reports</h2><div class="cards">${cards}</div>
-    <h2>Reading any of this</h2><p>Returns are measured from the <b>disclosure</b> date,
-    not the trade date, and <b>vs sector</b> is the honest column: roughly half the apparent
-    edge across scored members is sector exposure, not stock selection. Sector alpha on fund
-    holdings is noise, since a fund inherits its sponsor's SIC code. Past alpha barely
-    predicts future alpha.</p>`;
-  annotate(app);
-  drawActivity();
 }
 
 // The finding that governs how every ranking here should be read. Live from the
@@ -253,7 +224,7 @@ async function rows(){
   const th=cols.map(([k,l])=>k?`<th class="s" data-k="${k}"${st.sort===k?` data-on="${
     st.dir==='asc'?'^':'v'}"`:''}>${l}</th>`:`<th>${l}</th>`).join('');
   const body=d.rows.map(r=>`<tr>
-    <td class="num">${esc(r.disclosed||r.tx_date||'')}</td>
+    <td class="num" data-d="disc">${esc(r.disclosed||r.tx_date||'')}</td>
     <td><span class="mlink ${pc(r.party)}" data-m="${esc(r.member)}">${esc(r.full_name||r.member)}</span>${
       r.party?` <span class="note">${esc(r.party[0])}</span>`:''}</td>
     <td>${r.ticker?tkLink(r.ticker):'<span class="note">-</span>'}</td>
@@ -261,8 +232,7 @@ async function rows(){
     <td>${dirTag(r.tx_type)}</td>
     <td class="note">${esc(r.owner||'')}</td>
     <td class="num">${esc(r.amount_range||'')}</td>
-    <td class="num${r.lag>45?' lateflag':''}"${r.lag>45?' title="disclosed after the 45-day deadline"':''}>${
-      r.lag==null||r.lag<0?'-':r.lag+'d'}</td>
+    <td class="num">${waitCell(r)}</td>
     <td class="${cls(r.ret_90)}">${pct(r.ret_90)}</td>
     <td class="${cls(r.alpha)}">${pct(r.alpha)}</td></tr>`).join('');
   const from=d.offset+1, to=Math.min(d.offset+d.limit,d.total);
@@ -299,13 +269,13 @@ function drawPrice(d){
   const keep=arr=>arr.map(n=>n>=cut?n:0);
   const cap=$('#px-cap');
   if(cap) cap.textContent=`${grain} from the last refresh, over the span this name has `+
-    `been disclosed in. The line is ${up?'aqua: Congress is a net buyer'
+    `been disclosed in. The line is ${up?'blue: Congress is a net buyer'
       :'orange: Congress is a net seller'} of it. `+(dense
       ? `It is disclosed in most ${p.bucket==='month'?'months':p.bucket==='week'?'weeks':'sessions'}, `+
-        `so only periods of ${cut} or more are marked -- aqua circles are buys, just `+
+        `so only periods of ${cut} or more are marked -- blue circles are buys, just `+
         `under the line, orange diamonds sells, just above it. Hover any point for the `+
         `full count.`
-      : `Marks sit where the disclosures land, sized by how many: aqua circles are `+
+      : `Marks sit where the disclosures land, sized by how many: blue circles are `+
         `buys, just under the line, orange diamonds sells, just above it.`);
   // A marker sits on the close, so it reads as a point on the line rather than a
   // second series floating beside it. Radius grows with the square root of the
@@ -323,8 +293,8 @@ function drawPrice(d){
     pointBackgroundColor:C.surface,pointBorderColor:color,pointBorderWidth:1.6,
     borderColor:color,backgroundColor:color});
   // The line is drawn first and faded: it is the backdrop, and at full strength a
-  // aqua net-buyer's line swallows the aqua buy rings it is meant to carry. The
-  // markers keep the full hue, because that is where aqua and orange have to mean
+  // blue net-buyer's line swallows the blue buy rings it is meant to carry. The
+  // markers keep the full hue, because that is where blue and orange have to mean
   // buy and sell.
   paint('c-px',{type:'line',data:{labels:p.labels,
       datasets:[{label:'Close',data:p.close,borderColor:fade(line,.5),
@@ -374,72 +344,6 @@ function otherDisclosures(d){
     cover only the filings fetched so far${a?` (${a.filings} for this member)`:''}.</p>`;
 }
 
-async function member(name){
-  document.querySelectorAll('.panel').forEach(p=>p.remove());
-  const d=await (await fetch('/api/member?name='+encodeURIComponent(name))).json();
-  const a=d.agg||{}, el=document.createElement('div');
-  el.className='panel';
-  el.innerHTML=`<button class="x" id="closep">close</button>
-    ${d.wiki_thumb?`<img src="${esc(d.wiki_thumb)}" alt="">`:''}
-    <h2 class="${pc(d.party)}">${esc(d.full_name||name)}</h2>
-    <p class="note">${esc([d.party,d.chamber,d.state,d.district?'district '+d.district:''].filter(Boolean).join(' - '))}</p>
-    ${d.wiki_desc?`<p>${esc(d.wiki_desc)}</p>`:''}
-    <div class="kv">
-      <b>disclosures</b><span>${(a.n||0).toLocaleString()}</span>
-      <b>buys / sells</b><span>${a.buys||0} / ${a.sells||0}</span>
-      <b>disclosed volume</b><span>at least $${(a.vol||0).toLocaleString()}</span>
-      ${d.score&&d.score.n!=null
-        ?`<b>alpha vs index</b><span>${pct(d.score.med)} median over ${d.score.n} scored trades</span>
-          <b>vs sector</b><span>${pct(d.score.smed)}</span>
-          <b>beat index</b><span>${Math.round(100*d.score.beat)}% of trades</span>`
-        :`<b>alpha</b><span>not scored: fewer than ${d.score?d.score.min:10} measurable
-          trades above the default floor</span>`}
-      <b>mean filing lag</b><span>${a.lag==null?'-':Math.round(a.lag)+' days'}</span>
-      ${d.party_unity!=null?`<b>party unity</b><span>${(d.party_unity).toFixed(0)}%</span>`:''}
-      ${d.nominate!=null?`<b>DW-NOMINATE</b><span>${d.nominate.toFixed(2)}</span>`:''}
-    </div>
-    ${otherDisclosures(d)}
-    ${(d.top||[]).length?`<h3>Most-traded</h3>
-      <p class="note">Bar length is how many disclosures; aqua is net buying, orange net selling.</p>
-      <div class="canvas-wrap" id="w-mem" style="height:${Math.min(d.top.length,12)*22+30}px">
-        <canvas id="c-mem"></canvas></div>`:''}
-    ${peerBlock(d.peers)}
-    ${(d.committees||[]).length?`<h3>Committees</h3><div>${d.committees.map(c=>
-      `<span class="pill">${esc(c.name||'')}</span>`).join('')}</div>`:''}
-    ${d.wiki_url?`<p style="margin-top:1rem"><a href="${esc(d.wiki_url)}" target="_blank" rel="noopener">Wikipedia</a></p>`:''}
-    <p><button id="onlyme">show only their trades</button>
-      <button id="watchme" data-kind="member" data-value="${esc(name)}"></button></p>`;
-  document.body.appendChild(el);
-  annotate(el);
-  if((d.top||[]).length){
-    // Length is how often they traded the name; colour is which way it went on
-    // balance -- aqua net buying, orange net selling -- the same rule the trend
-    // charts use, so a reader carries one reading across the whole portal.
-    paint('c-mem',{type:'bar',data:{labels:d.top.map(t=>t.ticker),
-        datasets:[{data:d.top.map(t=>t.n),
-          backgroundColor:d.top.map(t=>(t.net||0)>=0?C.buy:C.sell),borderWidth:0,
-          borderRadius:3,borderSkipped:'start',barPercentage:.8,categoryPercentage:.9}]},
-      options:{indexAxis:'y',maintainAspectRatio:false,responsive:true,
-        onClick:(ev,els)=>{ if(els&&els.length) openStock(d.top[els[0].index].ticker); },
-        onHover:(ev,els)=>{ ev.native.target.style.cursor=els.length?'pointer':'default'; },
-        plugins:{legend:{display:false},tooltip:Object.assign({},tip,{callbacks:{
-          title:tkTitle,
-          label:c=>{const t=d.top[c.dataIndex];
-            return [`${c.parsed.x} disclosure${c.parsed.x===1?'':'s'}`,
-              `${t.net>0?'net buying':t.net<0?'net selling':'balanced'}: ${money(t.net||0)}`];}}})},
-        scales:{x:axis({ticks:{color:C.faint,padding:4,precision:0}}),
-          y:axis({grid:{display:false},ticks:{color:C.ink,padding:4}})}}});
-  }
-  $('#closep').onclick=()=>el.remove();
-  $('#onlyme').onclick=()=>{ st.member=name; st.offset=0; el.remove();
-    if(location.hash!=='#/explore') location.hash='#/explore'; else explore(); };
-  const grp=$('#mygroup');
-  if(grp) grp.onclick=()=>{ Object.assign(st,{member:'',group:grp.dataset.g,offset:0}); el.remove();
-    if(location.hash!=='#/explore') location.hash='#/explore'; else explore(); };
-  el.querySelectorAll('.peers .mlink').forEach(e=>e.onclick=()=>member(e.dataset.m));
-  watchButton($('#watchme'));
-}
-
 // Who trades like this member: their trading group (by what they trade) and the
 // people they trade in step with (same name, same direction, within 30 days).
 function peerBlock(p){
@@ -469,7 +373,7 @@ let tiphide=null;
 // or, in noob mode, a report or tab's full guide (data-guide).
 function showTip(el){
   const g=NOOB&&el.dataset.guide!=null&&GUIDES[el.dataset.guide];
-  const k=el.dataset.g||(el.dataset.guide!=null&&(TABS[el.dataset.guide]||
+  const k=el.dataset.tiptitle||el.dataset.g||(el.dataset.guide!=null&&(TABS[el.dataset.guide]||
     REPORTS[el.dataset.guide.slice(2)]||{}).title)||el.textContent.trim();
   const txt=el.dataset.g?GLOSS[k]:el.dataset.tip;
   if(!g&&!txt) return;
@@ -537,7 +441,7 @@ addEventListener('scroll',()=>tipbox.classList.remove('on'),{passive:true});
 
 // --- charts ----------------------------------------------------------------
 // Two hues only, and they carry polarity rather than identity: buying vs selling
-// is a diverging scale about zero, so aqua/orange with a neutral zero rule is the
+// is a diverging scale about zero, so blue/orange with a neutral zero rule is the
 // honest encoding. Both steps are the ones publish.py already uses, and the pair
 // validates against this surface for contrast and colour-vision separation.
 // Chart colours come from the theme tokens, re-read whenever the theme changes.
@@ -559,7 +463,7 @@ function paint(id,cfg){
       'the CDN, which did not load. The numbers are all in the table below.</div>'; return; }
   if(charts[id]){ charts[id].destroy(); }
   Chart.defaults.color=C.ink; Chart.defaults.font.family=
-    "-apple-system,Segoe UI,Roboto,sans-serif"; Chart.defaults.font.size=11.5;
+    "'Libre Franklin',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"; Chart.defaults.font.size=11.5;
   charts[id]=new Chart(el,cfg);
 }
 const money=v=>{const a=Math.abs(v);
@@ -616,10 +520,18 @@ async function trends(){
       <button data-u="count" aria-pressed="${tstate.unit==='count'}">Trade count</button></div>
     <div class="canvas-wrap" id="w-time"><canvas id="c-time"></canvas></div>
     <div id="t-time-table"></div>
+  </div>
+  <div class="chartbox">
+    <h2>Late disclosures arrive in bursts</h2>
+    <p class="cap">Disclosures per month: grey went public within the 45 days the STOCK Act
+      allows, red took longer. Most months are almost all on time; the spikes are usually
+      one member filing a backlog at once.</p>
+    <div class="canvas-wrap" id="w-late"><canvas id="c-late"></canvas></div>
+    <div id="late-notes"></div>
   </div>`;
 
   annotate(app.querySelector('.filters'));
-  const rerun=()=>{ drawTop(); drawTime(); };
+  const rerun=()=>{ drawTop(); drawTime(); drawLate(); };
   $('#t-days').onchange=e=>{tstate.days=e.target.value; rerun();};
   $('#t-chamber').onchange=e=>{tstate.chamber=e.target.value; rerun();};
   $('#t-floor').oninput=e=>{tstate.floor=e.target.value; clearTimeout(timer);
@@ -649,7 +561,7 @@ async function drawTop(){
     $('#w-top').innerHTML='<div class="nochart">No matching trades.</div>';
     if(box) box.innerHTML=''; return; }
   const m=tstate.metric;
-  // Colour means direction on every metric here: aqua where the name is net
+  // Colour means direction on every metric here: blue where the name is net
   // bought over the window, orange where it is net sold. Length still carries the
   // metric the reader picked, so the two channels answer different questions --
   // how much, and which way. Under net flow they agree by construction, because
@@ -657,7 +569,7 @@ async function drawTop(){
   const rows=m==='net'?d.rows.slice().sort((a,b)=>b.net-a.net):d.rows;
   const vals=rows.map(r=>m==='members'?r.members:m==='count'?r.count:m==='volume'?r.volume:r.net);
   const dollars=(m==='net'||m==='volume');
-  const hue=' Aqua is a name Congress is net buying over this window, orange net selling.';
+  const hue=' Blue is a name Congress is net buying over this window, orange net selling.';
   cap.textContent=(m==='net'
     ? 'Disclosed buying minus selling per name, ordered by size in either direction, because a name Congress dumped says as much as one it bought.'
     : m==='volume' ? 'Disclosed dollars traded per name, buys and sells together.'
@@ -716,118 +628,6 @@ async function drawTime(){
     r.map(x=>[x.ym,x.buys,x.sells,money(x.buy_vol),money(x.sell_vol),x.members]));
 }
 
-// --- stock page: what the company is, then every trade Congress disclosed in it -
-const SCOLS=[['disclosed','disclosed'],['tx_date','traded'],['member','member'],
-  ['tx_type','type'],['amount_min','amount'],['owner','owner'],['lag_days','filing lag'],
-  ['alpha','alpha'],['','filing']];
-async function stockPage(sym){
-  app.innerHTML='<div class="spin">loading...</div>';
-  const here=location.hash;
-  const [d]=await Promise.all([fetch('/api/ticker?symbol='+encodeURIComponent(sym)).then(r=>r.json()),namesP]);
-  if(location.hash!==here) return;   // navigated away while this loaded
-  if(d.error||!d.agg||!d.agg.n){
-    app.innerHTML=`<div class="stock"><h1 class="stock-h">${esc(sym)}</h1>
-      <p class="note">${esc(d.error==='bad symbol'?'That is not a ticker symbol.'
-        :d.error||'No disclosures name this ticker.')}</p></div>`;
-    return; }
-  const a=d.agg, name=d.company||NAMES[d.ticker]||d.asset_name||'';
-  const desc=d.profile&&d.profile.extract
-    ?`<p class="stock-desc">${esc(d.profile.extract)}
-        <a href="${esc(d.profile.url)}" target="_blank" rel="noopener" class="note">Wikipedia &#8599;</a></p>`
-    :`<p class="note stock-desc">No Wikipedia description found for this ticker.${
-        d.company?` The SEC registers it as <b>${esc(d.company)}</b>${d.sic_desc?
-          ` (${esc(d.sic_desc.toLowerCase())})`:''}.`:''}</p>`;
-  app.innerHTML=`<div class="stock">
-    <div class="stock-top"><h1 class="stock-h">${esc(d.ticker)}${name?
-      ` <span class="stock-name">${esc(name)}</span>`:''}</h1>
-      <span><button id="watchtk" data-kind="ticker" data-value="${esc(d.ticker)}"></button>
-        <button id="onlytk">show in Explore</button></span></div>
-    <p class="cap">${[d.sector,d.sic_desc&&d.sic_desc.toLowerCase()!==(d.sector||'').toLowerCase()
-      ?'SEC: '+d.sic_desc:''].filter(Boolean).map(esc).join(' &middot; ')}</p>
-    ${desc}
-    <div class="chartbox"><div class="kv">
-      <b>disclosures</b><span>${a.n.toLocaleString()}</span>
-      <b>buys / sells</b><span>${a.buys} / ${a.sells}</span>
-      <b>net flow</b><span class="${a.net>0?'dir-buy':a.net<0?'dir-sell':''}">${money(a.net)}</span>
-      <b>dollar volume</b><span>${money((a.buy_vol||0)+(a.sell_vol||0))}</span>
-      <b>distinct members</b><span>${a.members}</span>
-      <b>vs index</b><span class="${d.alpha_med>0?'up':d.alpha_med<0?'down':''}">${
-        d.alpha_med==null?'not priced yet':pct(d.alpha_med)+' median over '+d.alpha_n+' priced'}</span>
-      <b>first seen</b><span>${esc(a.first_seen||'')}</span>
-      <b>latest</b><span>${esc(a.last_seen||'')}</span>
-    </div></div>
-    <div class="stock-charts">
-    ${(d.price&&(d.price.labels||[]).length>2)?`<div class="chartbox"><h2>Price trend</h2>
-      <p class="cap" id="px-cap"></p>
-      <div class="canvas-wrap" id="w-px" style="height:220px"><canvas id="c-px"></canvas></div></div>`
-      :`<div class="chartbox"><p class="note">No cached closes for this name, so there is no
-        price line. <code>prices</code> fetches them on a refresh.</p></div>`}
-    ${d.months.length>1?`<div class="chartbox"><h2>Disclosures per month</h2>
-      <div class="canvas-wrap" id="w-tk" style="height:220px"><canvas id="c-tk"></canvas></div></div>`:''}
-    </div>
-    <div class="chartbox"><h2>Every trade <span class="note">${d.trades.length.toLocaleString()}</span></h2>
-      <p class="cap">Click a heading to sort. Amounts are the disclosed range; the trade
-      date is what the member reported, and the disclosure date is when the public found out.</p>
-      <div id="stock-trades"></div></div>
-    <div class="chartbox"><h2>Who traded it <span class="note">${d.members.length}</span></h2>
-    <div class="tbl-scroll"><table><thead><tr><th>member</th><th class="num">trades</th>
-      <th class="num">buys</th><th class="num">sells</th><th class="num">net</th></tr></thead><tbody>${
-      d.members.map(m=>`<tr>
-      <td><span class="mlink ${pc(m.party)}" data-m="${esc(m.member)}">${esc(m.full_name||m.member)}</span>${
-        m.party?` <span class="note">${esc(m.party[0])}</span>`:''}</td>
-      <td class="num">${m.n}</td><td class="num">${m.buys}</td><td class="num">${m.sells}</td>
-      <td class="num ${m.net>0?'dir-buy':m.net<0?'dir-sell':''}">${money(m.net)}</td></tr>`).join('')}
-      </tbody></table></div></div>
-  </div>`;
-  let sk='disclosed', sd=-1;
-  const val=(r,k)=>k==='disclosed'?(r.disclosed||r.tx_date||''):k==='member'?(r.full_name||r.member||'')
-    :r[k];
-  const drawTrades=()=>{
-    const rows=d.trades.slice().sort((x,y)=>{ const p=val(x,sk), q=val(y,sk);
-      if(p==null&&q==null) return 0; if(p==null) return 1; if(q==null) return -1;
-      return (p<q?-1:p>q?1:0)*sd; });
-    $('#stock-trades').innerHTML=`<div class="tbl-scroll"><table class="stock-tbl"><thead><tr>${
-      SCOLS.map(([k,l])=>k?`<th class="s${['amount_min','lag_days','alpha'].includes(k)?' num':''}" data-k="${k}"${
-        sk===k?` data-on="${sd>0?'^':'v'}"`:''}>${l}</th>`:`<th>${l}</th>`).join('')}</tr></thead><tbody>${
-      rows.map(r=>`<tr>
-        <td class="num">${esc(r.disclosed||'')}</td>
-        <td class="num">${esc(r.tx_date||'')}</td>
-        <td><span class="mlink ${pc(r.party)}" data-m="${esc(r.member)}">${esc(r.full_name||r.member||'')}</span></td>
-        <td>${dirTag(r.tx_type)}</td>
-        <td class="num">${esc(r.amount_range||'')}</td>
-        <td>${esc(r.owner||'')}</td>
-        <td class="num${r.lag_days>45?' bad':''}">${r.lag_days==null?'':r.lag_days+'d'}</td>
-        <td class="${cls(r.alpha)}">${pct(r.alpha)}</td>
-        <td>${r.doc_url?`<a href="${esc(r.doc_url)}" target="_blank" rel="noopener">filing &#8599;</a>`:''}</td>
-      </tr>`).join('')}</tbody></table></div>`;
-    app.querySelectorAll('#stock-trades th.s').forEach(h=>h.onclick=()=>{
-      const k=h.dataset.k; sd=(sk===k)?-sd:(['member','owner','tx_type'].includes(k)?1:-1); sk=k; drawTrades(); });
-    app.querySelectorAll('#stock-trades .mlink[data-m]').forEach(e=>e.onclick=()=>member(e.dataset.m));
-    annotate($('#stock-trades thead'));
-  };
-  drawTrades();
-  drawPrice(d);
-  if(d.months.length>1){
-    paint('c-tk',{type:'bar',data:{labels:d.months.map(m=>m.ym),
-        datasets:[{label:'Buys',data:d.months.map(m=>m.buys),backgroundColor:C.buy,
-            borderWidth:0,borderRadius:2,borderSkipped:'start',categoryPercentage:.8},
-          {label:'Sells',data:d.months.map(m=>m.sells),backgroundColor:C.sell,
-            borderWidth:0,borderRadius:2,borderSkipped:'start',categoryPercentage:.8}]},
-      options:{maintainAspectRatio:false,responsive:true,
-        interaction:{mode:'index',intersect:false},
-        plugins:{legend:{display:true,position:'top',align:'end',
-            labels:{boxWidth:8,boxHeight:8,usePointStyle:true,pointStyle:'rect',padding:10}},
-          tooltip:tip},
-        scales:{x:axis({grid:{display:false},ticks:{color:C.faint,maxTicksLimit:6}}),
-          y:axis({beginAtZero:true,ticks:{color:C.faint,precision:0}})}}});
-  }
-  app.querySelectorAll('.chartbox .mlink[data-m]').forEach(e=>e.onclick=()=>member(e.dataset.m));
-  $('#onlytk').onclick=()=>{ st.ticker=d.ticker; st.member=''; st.q=''; st.offset=0;
-    location.hash='#/explore'; };
-  watchButton($('#watchtk'));
-  annotate(app);
-}
-
 // --- watchlist ---------------------------------------------------------------
 // Members and tickers you follow. Saved in the database on this machine; every
 // trade they touch alerts and lands in the digest.
@@ -845,7 +645,7 @@ async function watchButton(b){
   if(READ_ONLY){ b.remove(); return; }
   if(!WATCH) await loadWatch();
   const draw=()=>{ const on=watching(b.dataset.kind,b.dataset.value);
-    b.textContent=on?'unwatch':'watch'; b.setAttribute('aria-pressed',on); };
+    b.textContent=on?'Stop watching':'Watch'; b.setAttribute('aria-pressed',on); };
   draw();
   b.onclick=async()=>{ b.disabled=true;
     const r=await watchSet(b.dataset.kind,b.dataset.value,!watching(b.dataset.kind,b.dataset.value));

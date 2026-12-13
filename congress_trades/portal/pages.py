@@ -333,5 +333,6 @@ def app_html() -> bytes:
 STATIC = {"portal.css": "text/css; charset=utf-8",
           "common.css": "text/css; charset=utf-8",
           "portal.js": "text/javascript; charset=utf-8",
+          "views.js": "text/javascript; charset=utf-8",
           "common.js": "text/javascript; charset=utf-8"}
 

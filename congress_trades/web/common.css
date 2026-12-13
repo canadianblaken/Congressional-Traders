@@ -1,50 +1,55 @@
 /* Shared by the portal and the static page: one set of tokens, two themes.
 
    Three things are binary in this data and must never share a colour:
-     party      blue / red, on member names only (text)
-     direction  buy aqua / sell orange, on chart marks and BUY/SELL tags -- never
-                colour alone: buys sit above a baseline, sells below, tags carry text
+     direction  bought blue / sold orange, on chart marks, seats and verbs -- never
+                colour alone: buys sit above a baseline, verbs are words
+     party      not a colour: seats sit left (D) or right (R), and names carry a
+                letter. Blue is taken by buying, so a blue Democrat name would read
+                as a purchase.
      sign       no colour at all: a return is plain ink with a ▲ or ▼
-   The buy/sell pair is the reference palette's aqua/orange, validated (CVD and
-   normal-vision separation, both themes). No direction pair clears every check
-   beside the party colours, so direction always carries a second encoding.
+   Filing waits have their own three steps: on time grey, sometimes late amber,
+   late more often than not rust.
 
    Light is the default; dark comes from the OS setting or the toggle, and the
    toggle wins both ways (data-theme on <html>). */
 :root {
   color-scheme: light;
-  --bg:#f9f9f7; --panel:#fcfcfb; --raised:#f0efec; --raised-hover:#e7e6e1;
-  --raised-line:#c3c2b7; --row-hover:#f3f2ee; --line:#e1e0d9; --line-2:#d3d2cb;
-  --heading:#0b0b0b; --ink:#1f1f1d; --ink-2:#52514e; --ink-3:#6b6a65; --link:#1c5cab;
-  --dem:#1c5cab; --rep:#c42f2f; --ind:#1f1f1d;
-  --buy:#1baf7a; --sell:#eb6834;
-  --good:#006300; --bad:#c42f2f; --warn:#8a5d00;
-  --err-bg:#fdf0ef; --tip-bg:#ffffff; --shadow:rgba(11,11,11,.14); --grid:#e1e0d9;
+  --bg:#F3F5F7; --panel:#FFFFFF; --raised:#E4E8EC; --raised-hover:#D9DEE4;
+  --raised-line:#B9C2CB; --row-hover:#F6F8FA; --line:#DDE2E7; --line-2:#B9C2CB;
+  --heading:#18222E; --ink:#18222E; --ink-2:#3D4A57; --ink-3:#5B6875; --link:#1F4E8C;
+  --dem:#1F4E8C; --rep:#1F4E8C; --ind:#1F4E8C;
+  --buy:#2563A8; --sell:#D9822B;
+  --ontime:#C7D0D9; --some:#E3A04B; --late:#9E3A1A; --suspect:#FCE7B0;
+  --good:#2F6B3A; --bad:#9E3A1A; --warn:#8a5d00;
+  --err-bg:#fdf0ef; --tip-bg:#ffffff; --shadow:rgba(24,34,46,.16); --grid:#DDE2E7;
+  --font:'Libre Franklin',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
-    --bg:#0d0d0d; --panel:#1a1a19; --raised:#262624; --raised-hover:#31312e;
-    --raised-line:#45453f; --row-hover:#222220; --line:#2c2c2a; --line-2:#383835;
-    --heading:#ffffff; --ink:#e4e3dc; --ink-2:#c3c2b7; --ink-3:#898781; --link:#6da7ec;
-    --dem:#5598e7; --rep:#e66767; --ind:#ffffff;
-    --buy:#199e70; --sell:#d95926;
-    --good:#0ca30c; --bad:#e66767; --warn:#fab219;
-    --err-bg:#2a1616; --tip-bg:#0d0d0d; --shadow:rgba(0,0,0,.5); --grid:#2c2c2a;
+    --bg:#10151B; --panel:#171E26; --raised:#212A34; --raised-hover:#2A3440;
+    --raised-line:#3A4654; --row-hover:#1C242D; --line:#26303B; --line-2:#3A4654;
+    --heading:#F1F4F7; --ink:#DCE2E8; --ink-2:#B5C0CB; --ink-3:#8C99A6; --link:#8DB8EC;
+    --dem:#8DB8EC; --rep:#8DB8EC; --ind:#8DB8EC;
+    --buy:#5B95D6; --sell:#E39A4F;
+    --ontime:#3A4654; --some:#E3A04B; --late:#D86A42; --suspect:#4A3B12;
+    --good:#4CAF6A; --bad:#E07A55; --warn:#fab219;
+    --err-bg:#2a1616; --tip-bg:#10151B; --shadow:rgba(0,0,0,.5); --grid:#26303B;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg:#0d0d0d; --panel:#1a1a19; --raised:#262624; --raised-hover:#31312e;
-  --raised-line:#45453f; --row-hover:#222220; --line:#2c2c2a; --line-2:#383835;
-  --heading:#ffffff; --ink:#e4e3dc; --ink-2:#c3c2b7; --ink-3:#898781; --link:#6da7ec;
-  --dem:#5598e7; --rep:#e66767; --ind:#ffffff;
-  --buy:#199e70; --sell:#d95926;
-  --good:#0ca30c; --bad:#e66767; --warn:#fab219;
-  --err-bg:#2a1616; --tip-bg:#0d0d0d; --shadow:rgba(0,0,0,.5); --grid:#2c2c2a;
+  --bg:#10151B; --panel:#171E26; --raised:#212A34; --raised-hover:#2A3440;
+  --raised-line:#3A4654; --row-hover:#1C242D; --line:#26303B; --line-2:#3A4654;
+  --heading:#F1F4F7; --ink:#DCE2E8; --ink-2:#B5C0CB; --ink-3:#8C99A6; --link:#8DB8EC;
+  --dem:#8DB8EC; --rep:#8DB8EC; --ind:#8DB8EC;
+  --buy:#5B95D6; --sell:#E39A4F;
+  --ontime:#3A4654; --some:#E3A04B; --late:#D86A42; --suspect:#4A3B12;
+  --good:#4CAF6A; --bad:#E07A55; --warn:#fab219;
+  --err-bg:#2a1616; --tip-bg:#10151B; --shadow:rgba(0,0,0,.5); --grid:#26303B;
 }
 
-body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+body { font-family:var(--font); }
 
 /* party: on names */
 .pD,.mlink.pD { color:var(--dem) !important; }
