@@ -269,13 +269,13 @@ function drawPrice(d){
   const keep=arr=>arr.map(n=>n>=cut?n:0);
   const cap=$('#px-cap');
   if(cap) cap.textContent=`${grain} from the last refresh, over the span this name has `+
-    `been disclosed in. The line is ${up?'blue: Congress is a net buyer'
+    `been disclosed in. The line is ${up?'green: Congress is a net buyer'
       :'orange: Congress is a net seller'} of it. `+(dense
       ? `It is disclosed in most ${p.bucket==='month'?'months':p.bucket==='week'?'weeks':'sessions'}, `+
-        `so only periods of ${cut} or more are marked -- blue circles are buys, just `+
+        `so only periods of ${cut} or more are marked -- green circles are buys, just `+
         `under the line, orange diamonds sells, just above it. Hover any point for the `+
         `full count.`
-      : `Marks sit where the disclosures land, sized by how many: blue circles are `+
+      : `Marks sit where the disclosures land, sized by how many: green circles are `+
         `buys, just under the line, orange diamonds sells, just above it.`);
   // A marker sits on the close, so it reads as a point on the line rather than a
   // second series floating beside it. Radius grows with the square root of the
@@ -293,8 +293,8 @@ function drawPrice(d){
     pointBackgroundColor:C.surface,pointBorderColor:color,pointBorderWidth:1.6,
     borderColor:color,backgroundColor:color});
   // The line is drawn first and faded: it is the backdrop, and at full strength a
-  // blue net-buyer's line swallows the blue buy rings it is meant to carry. The
-  // markers keep the full hue, because that is where blue and orange have to mean
+  // green net-buyer's line swallows the green buy rings it is meant to carry. The
+  // markers keep the full hue, because that is where green and orange have to mean
   // buy and sell.
   paint('c-px',{type:'line',data:{labels:p.labels,
       datasets:[{label:'Close',data:p.close,borderColor:fade(line,.5),
@@ -441,7 +441,7 @@ addEventListener('scroll',()=>tipbox.classList.remove('on'),{passive:true});
 
 // --- charts ----------------------------------------------------------------
 // Two hues only, and they carry polarity rather than identity: buying vs selling
-// is a diverging scale about zero, so blue/orange with a neutral zero rule is the
+// is a diverging scale about zero, so green/orange with a neutral zero rule is the
 // honest encoding. Both steps are the ones publish.py already uses, and the pair
 // validates against this surface for contrast and colour-vision separation.
 // Chart colours come from the theme tokens, re-read whenever the theme changes.
@@ -561,7 +561,7 @@ async function drawTop(){
     $('#w-top').innerHTML='<div class="nochart">No matching trades.</div>';
     if(box) box.innerHTML=''; return; }
   const m=tstate.metric;
-  // Colour means direction on every metric here: blue where the name is net
+  // Colour means direction on every metric here: green where the name is net
   // bought over the window, orange where it is net sold. Length still carries the
   // metric the reader picked, so the two channels answer different questions --
   // how much, and which way. Under net flow they agree by construction, because
@@ -569,7 +569,7 @@ async function drawTop(){
   const rows=m==='net'?d.rows.slice().sort((a,b)=>b.net-a.net):d.rows;
   const vals=rows.map(r=>m==='members'?r.members:m==='count'?r.count:m==='volume'?r.volume:r.net);
   const dollars=(m==='net'||m==='volume');
-  const hue=' Blue is a name Congress is net buying over this window, orange net selling.';
+  const hue=' Green is a name Congress is net buying over this window, orange net selling.';
   cap.textContent=(m==='net'
     ? 'Disclosed buying minus selling per name, ordered by size in either direction, because a name Congress dumped says as much as one it bought.'
     : m==='volume' ? 'Disclosed dollars traded per name, buys and sells together.'

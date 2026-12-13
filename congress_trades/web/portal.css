@@ -207,8 +207,9 @@ h1 { border-bottom:0; }
 .f, td.num, .num { font-variant-numeric:tabular-nums; }
 .brand { font-weight:900; }
 :focus-visible { outline:3px solid var(--link); outline-offset:2px; }
-.party { color:var(--ink-3); font-size:.9em; }
-.v-buy { color:var(--buy); font-weight:600; } .v-sell { color:var(--sell); font-weight:600; }
+.party { font-size:.85em; font-weight:600; }
+.hemi-key .pD, .hemi-key .pR { font-weight:600; }
+.v-buy { color:var(--buy-ink); font-weight:600; } .v-sell { color:var(--sell-ink); font-weight:600; }
 .v-other { color:var(--ink-3); font-weight:600; text-transform:capitalize; }
 
 .hero { display:flex; flex-wrap:wrap; gap:2.2rem; align-items:center; margin:.6rem 0 1.6rem; }

@@ -14,8 +14,10 @@ const span=n=>n==null?'':n>=365?`${(n/365).toFixed(1)} years`:days(n);
 const LATE=45;
 const partyWord=p=>({D:'Democrat',R:'Republican',I:'Independent'})[(p||'')[0]]||'';
 const memberHref=m=>'#/member/'+encodeURIComponent(m);
-const who=(m,name,party)=>`<a href="${memberHref(m)}">${esc(name||m)}</a>${
-  party?` <span class="party">${esc(party[0])}</span>`:''}`;
+// Party is the name's colour, with its letter beside it for anyone who can't
+// tell the blue from the red.
+const who=(m,name,party)=>`<a class="${pc(party)}" href="${memberHref(m)}">${esc(name||m)}</a>${
+  party?` <span class="party ${pc(party)}">${esc(party[0])}</span>`:''}`;
 const verb=t=>{ const k=(t||'').toLowerCase();
   return k.startsWith('b')?'<span class="v-buy">Bought</span>':k.startsWith('s')
     ?'<span class="v-sell">Sold</span>':`<span class="v-other">${esc(t||'')}</span>`; };
@@ -104,10 +106,10 @@ function seatFigure(id,people,centre){
   el.innerHTML=`<div class="seg" role="group" aria-label="Colour the seats by">
       ${btn('flow','Bought or sold')}${btn('wait','How long they took to report')}</div>
     ${seatSVG(known,SEATS,c)}
-    <figcaption class="hemi-key"><span>Democrats, ${known.filter(p=>p.party==='D').length}</span>
+    <figcaption class="hemi-key"><span class="pD">Democrats, ${known.filter(p=>p.party==='D').length}</span>
       <span class="keys">${LEGEND[SEATS].map(([k,l])=>
         `<span><i class="dot ${k}"></i>${l}</span>`).join('')}</span>
-      <span>Republicans, ${known.filter(p=>p.party==='R').length}</span></figcaption>
+      <span class="pR">Republicans, ${known.filter(p=>p.party==='R').length}</span></figcaption>
     ${known.length<people.length?`<p class="note">${people.length-known.length} with no party on
       record are not seated.</p>`:''}`;
   el.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
@@ -173,7 +175,7 @@ async function overview(){
     ?{big:String((ch.seats||[]).filter(p=>p.late/p.n>=.5).length),small:'members were late more often than not',
       label:'Seating chart of members who disclosed a trade in the past year, Democrats left and Republicans right, coloured by how often they disclosed after 45 days.'}
     :{big:String(t.people||0),small:'members traded in the past year',
-      label:'Seating chart of members who disclosed a trade in the past year, Democrats left and Republicans right, sized by trades, blue for net buyers and orange for net sellers.'});
+      label:'Seating chart of members who disclosed a trade in the past year, Democrats left and Republicans right, sized by trades, green for net buyers and orange for net sellers.'});
   annotate(app.querySelector('.prose'));
   drawActivity();
 }
@@ -268,7 +270,7 @@ async function stockPage(sym){
     ?{big:String(late),small:`of ${a.n.toLocaleString()} trades reported late`,
       label:`Seating chart of members who traded ${d.ticker}, Democrats left and Republicans right, coloured by how often they disclosed after 45 days.`}
     :{big:String(d.members.length),small:d.members.length===1?'member has traded it':'members have traded it',
-      label:`Seating chart of members who traded ${d.ticker}, Democrats left and Republicans right, sized by trades, blue for net buyers and orange for net sellers.`});
+      label:`Seating chart of members who traded ${d.ticker}, Democrats left and Republicans right, sized by trades, green for net buyers and orange for net sellers.`});
   const SC=[['disclosed','Disclosed'],['member','Member'],['tx_type','Type'],['tx_date','Traded'],
     ['lag_days','Wait'],['amount_min','Amount'],['owner','Owner'],['alpha','Alpha'],['','Filing']];
   let sk='disclosed', sd=-1;
@@ -343,7 +345,7 @@ async function memberPage(name){
       ${d.wiki_thumb?`<img src="${esc(d.wiki_thumb)}" alt="">`:''}
       <div>
         <h1 class="display small">${esc(full)}</h1>
-        <p class="lede">${esc([partyWord(p),where].filter(Boolean).join(', '))}${d.current===0?' (former member)':''}</p>
+        <p class="lede">${partyWord(p)?`<b class="${pc(p)}">${partyWord(p)}</b>${where?', ':''}`:''}${esc(where)}${d.current===0?' (former member)':''}</p>
         ${(d.committees||[]).length?`<p>${d.committees.slice(0,6).map(c=>`<span class="pill">${esc(c.name||'')}</span>`).join('')}</p>`:''}
         <p class="hero-links"><button id="watchme" class="btn" data-kind="member" data-value="${esc(name)}"></button>
           <a class="btn ghost" href="#/explore" id="onlyme">Show their trades in Explore</a></p>
@@ -363,7 +365,7 @@ async function memberPage(name){
       <div class="canvas-wrap" style="height:230px"><canvas id="c-q"></canvas></div></div>
     ${(d.top||[]).length?`<h2>Most traded</h2><p class="chips">${d.top.slice(0,10).map(t=>
       `<a class="chip ${t.net>0?'buy':t.net<0?'sell':''}" href="${stockHref(t.ticker)}">${esc(t.ticker)} <span class="f">${t.n}</span></a>`).join('')}</p>
-      <p class="note">Blue chips were bought more than sold, orange sold more.</p>`:''}
+      <p class="note">Green chips were bought more than sold, orange sold more.</p>`:''}
     <h2>Latest trades</h2>
     <div class="tbl-scroll card-t"><table class="t f"><thead><tr><th scope="col">Disclosed</th>
       <th scope="col">Asset</th><th scope="col">Type</th><th scope="col">Traded</th>
