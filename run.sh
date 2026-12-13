@@ -6,6 +6,7 @@
 #   ./run.sh -v all               flags work too; -v goes BEFORE the subcommand
 #   ./run.sh portal               live portal at http://127.0.0.1:8777
 #   ./run.sh portal stop          stop a running portal (or use its Stop button)
+#   ./run.sh profiles             what each traded company is, from Wikipedia
 #   ./run.sh test                 every test and selftest (selftests use a DB copy)
 #
 # The model-backed commands, which need CONGRESS_LLM_PROVIDER and a model set in

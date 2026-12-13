@@ -197,7 +197,7 @@ def repair_tickers(cfg=CONFIG, dry_run: bool = False, quiet: bool = False) -> in
 
 
 def stored_labels(conn) -> dict[str, str]:
-    """Labels a model supplied, from `congress-trades resolve`.
+    """Labels a model supplied, from `congressional-traders resolve`.
 
     Empty unless that command has been run, which is why nothing downstream needs
     to know whether it ever was.

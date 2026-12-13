@@ -26,8 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 SELFTESTS = ("advise", "alerts", "annual", "assets", "backtest", "committees",
-             "compliance", "digest", "finance", "flags", "judiciary", "jurisdiction", "lag",
-             "llm", "lobbying", "mcp_server", "parserqa", "resolve", "scorecard",
+             "compliance", "digest", "finance", "flags", "judiciary", "jurisdiction", "lag", "leaders",
+             "llm", "lobbying", "mcp_server", "parserqa", "peers", "resolve", "scans", "scorecard",
              "topics")
 _CALL = ("import inspect, congress_trades.{m} as mod\n"
          "from congress_trades.config import CONFIG\n"

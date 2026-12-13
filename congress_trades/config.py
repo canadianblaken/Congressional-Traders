@@ -115,4 +115,4 @@ def user_agent(cfg: Config | None = None) -> str:
     who = cfg.contact.strip() or "CONGRESS_CONTACT-unset"
     # Keep this shape. A bare URL in the User-Agent makes sec.gov answer 403; the
     # "name/version (contact)" form is what it accepts.
-    return f"congress-trades/0.1 ({who})"
+    return f"congressional-traders/0.1 ({who})"

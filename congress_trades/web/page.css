@@ -135,3 +135,12 @@
   .mv-tick { font-weight:600; color:var(--heading); }
   .mv-mem { color:var(--ink-3); font-size:12px; }
   .bigmult { color:var(--warn); font-weight:600; }
+
+/* --- stock view ------------------------------------------------------------- */
+a.tk { font-weight:600; color:inherit; text-decoration:none; }
+a.tk:hover { text-decoration:underline; }
+.stock .stock-name { font-weight:400; color:var(--ink-2); font-size:.85em; margin-left:.3rem; }
+.stock .stock-desc { max-width:72ch; line-height:1.55; }
+.stock th.s { cursor:pointer; }
+.stock td { white-space:nowrap; }
+.stock td:nth-child(7) { white-space:normal; min-width:16rem; }

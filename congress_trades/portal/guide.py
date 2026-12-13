@@ -7,6 +7,37 @@ Shown on hover only when noob mode is on, so the default view stays terse.
 """
 
 GUIDES: dict[str, dict[str, str]] = {
+    "member": {
+        "what": "One member of Congress: who they are, how many trades they disclosed, "
+                "how many went public after the 45 days the law allows, and a chart of "
+                "each quarter's disclosures split into on time and late.",
+        "why": "Late disclosure is the part of the record the member controls. A tall "
+               "red column is usually a batch of old trades filed at once, which tells "
+               "you the public learned about them months or years afterwards.",
+        "use": "Click a stock chip to see who else traded it, or open their trades in "
+               "Explore. Hover a wait marked * to see why it may be wrong.",
+        "careful": "Late is a fact about the dates on the filing, not a finding of "
+                   "wrongdoing: fees can be waived, and trades from before someone took "
+                   "office don't fall under the 45-day rule. Those are marked *, not "
+                   "counted as late.",
+    },
+    "stock": {
+        "what": "One company: what it is (from Wikipedia), how Congress has traded it "
+                "overall, its price, and below that every single disclosed trade in it "
+                "-- who, when it happened, when it was made public, the dollar range, "
+                "whose account, and how it did against the market afterwards.",
+        "why": "It answers \"what is this, and who in Congress has been in it?\" in one "
+               "place, so a ticker you have never heard of stops being just letters.",
+        "use": "Sort the trade list by clicking a column heading. Click a member to see "
+               "their whole record, or the filing link to read the original document. "
+               "Watch the stock to be alerted to any new trade in it.",
+        "careful": "Descriptions come from Wikipedia and can be out of date; where none "
+                   "was found the SEC's name and industry are shown instead. Amounts "
+                   "are ranges, so every total is a floor, and the trade date is what "
+                   "the member reported -- the public learned of it on the disclosure "
+                   "date, which is the date returns are measured from. A wait marked * "
+                   "looks wrong; hover it to see why.",
+    },
     "": {
         "what": "A summary of everything collected: how many trades Congress has "
                 "disclosed, how many members, and a chart of buying (above the line) "
@@ -158,6 +189,39 @@ GUIDES: dict[str, dict[str, str]] = {
                "(Compliance, PAC money) for the detail.",
         "careful": "There is no overall score on purpose, and one late filing in a "
                    "hundred raises a flag. Read the numbers, not the count.",
+    },
+    "r/active": {
+        "what": "Members ranked by how many trades they disclosed, with the dollar "
+                "volume, how many different names, their favourite name, and how much "
+                "was held by someone else or filed late.",
+        "why": "It shows who is actually trading a lot, which is where most of the "
+               "other reports get their numbers.",
+        "use": "Open a busy member to see what they trade, then check the Spouse desk "
+               "and Scoreboard for how to read their record.",
+        "careful": "Trading a lot is not trading well, and volume is a lower bound "
+                   "because filings give a dollar range, not an exact amount.",
+    },
+    "r/spouse": {
+        "what": "Members ranked by the share of their trades held by a spouse, "
+                "dependent or child. Joint accounts get their own column.",
+        "why": "A member whose trades are all a spouse's may not have chosen any of "
+               "them, which changes how to read their record.",
+        "use": "Before judging a member on the Scoreboard, check here whose account "
+               "the trades came from.",
+        "careful": "These trades are rightly disclosed: the law covers spouses. A high "
+                   "share is a fact about the account, not a sign of hiding anything.",
+    },
+    "r/peers": {
+        "what": "Members grouped by what they trade (sector mix and shared names), "
+                "and a list of pairs who bought or sold the same names within 30 days "
+                "of each other.",
+        "why": "It lumps together members who make similar trades, so you can follow "
+               "a whole group rather than one person at a time.",
+        "use": "Pick a group in Explore's group filter to see every trade it made, or "
+               "open a member to see who trades most like them.",
+        "careful": "Most groups are a kind of account, such as broker-run diversified "
+                   "portfolios, not people working together. Being in step is about "
+                   "dates, not intent.",
     },
     "r/compliance": {
         "what": "Trades disclosed after the STOCK Act's 45-day deadline, by member, "

@@ -215,7 +215,7 @@ def export(cfg=CONFIG, quiet: bool = False) -> int:
     payload = {"as_of": dt.date.today().isoformat(),
                "source": "https://api.congress.gov/v3/committee-meeting",
                "note": "US government public-domain data. Held meetings are final; "
-                       "re-run `congress-trades committees` with a key to extend. "
+                       "re-run `congressional-traders committees` with a key to extend. "
                        "Titles omitted; the analysis does not use them.",
                "congresses": sorted({r["congress"] for r in rows}),
                "span": [rows[0]["date"], rows[-1]["date"]],
@@ -557,7 +557,7 @@ def selftest(cfg=CONFIG):
     stored = stored or ensure_meetings(cfg)
     if not stored:
         print("selftest skipped: no meetings and no snapshot "
-              "(run `congress-trades committees`)")
+              "(run `congressional-traders committees`)")
         return
     rows, counts = load(cfg=cfg)
     assert counts["considered"] >= len(rows)

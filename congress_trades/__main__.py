@@ -13,8 +13,8 @@ import logging
 import sys
 
 from . import (advise, alerts, annual, flags, assets, backtest, collect, committees,
-               compliance, db, digest, finance, judiciary, jurisdiction, lag,
-               llm, lobbying, parserqa, pipeline, prices, resolve, scorecard,
+               compliance, db, digest, finance, judiciary, jurisdiction, lag, leaders,
+               llm, lobbying, parserqa, peers, pipeline, prices, profiles, resolve, scans, scorecard,
                topics)
 from .config import CONFIG
 from .publish import render
@@ -66,7 +66,7 @@ def watch_cmd(args) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        prog="congress-trades",
+        prog="congressional-traders",
         description="Collect US congressional stock-trade disclosures and render them.")
     ap.add_argument("-v", "--verbose", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -85,6 +85,11 @@ def main(argv=None) -> int:
     p.add_argument("--quiet", action="store_true")
 
     p = sub.add_parser("sectors", help="classify tickers by SEC industry code")
+    p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--quiet", action="store_true")
+
+    p = sub.add_parser("profiles", help="what each traded company is, from Wikipedia "
+                       "(found through Wikidata's ticker listings)")
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--quiet", action="store_true")
 
@@ -210,6 +215,38 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--selftest", action="store_true")
 
+    p = sub.add_parser("active", help="most active traders: count, volume, names, "
+                       "owner mix and late share per member")
+    p.add_argument("--days", type=int, default=0, help="window in days (0 = all)")
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("spouse", help="spouse desk: members ranked by the share of "
+                       "trades held by a spouse, dependent or child")
+    p.add_argument("--days", type=int, default=0, help="window in days (0 = all)")
+    p.add_argument("--min-trades", type=int, default=20)
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("peers", help="trading groups: who trades the same kinds of "
+                       "names, and who trades in step")
+    p.add_argument("--days", type=int, default=peers.DAYS, help="window in days (0 = all)")
+    p.add_argument("--min-trades", type=int, default=peers.MIN_TRADES)
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--selftest", action="store_true")
+
+    p = sub.add_parser("scans", help="read House filings that are scanned paper "
+                       "with a vision model (needs Anthropic access)")
+    p.add_argument("--survey", action="store_true", help="count what is waiting; no model calls")
+    p.add_argument("--trial", type=int, metavar="PAGES",
+                   help="read this many pages from the busiest paper filers, store nothing")
+    p.add_argument("--model", default="haiku", help="haiku | sonnet | opus (default haiku)")
+    p.add_argument("--retry", default="sonnet", help="model for pages that fail the checks, or none")
+    p.add_argument("--limit", type=int, default=0, help="stop after this many filings")
+    p.add_argument("--budget", type=float, default=0.0, help="stop once this many dollars are spent")
+    p.add_argument("--undo", action="store_true", help="remove every scan-read trade")
+    p.add_argument("--selftest", action="store_true")
+
     p = sub.add_parser("watch", help="members and tickers you follow: alerts and the "
                        "digest report every trade they touch")
     p.add_argument("action", nargs="?", choices=("list", "add", "rm"), default="list")
@@ -312,6 +349,8 @@ def main(argv=None) -> int:
                                args.refresh_roster, args.quiet)
     if args.cmd == "sectors":
         return pipeline.tag_sectors(CONFIG, args.limit, args.quiet)
+    if args.cmd == "profiles":
+        return profiles.run(CONFIG, args.limit, args.quiet)
     if args.cmd == "votes":
         return pipeline.score_votes(CONFIG, args.congress)
     if args.cmd == "prices":
@@ -401,6 +440,50 @@ def main(argv=None) -> int:
             print(json.dumps(d, indent=2, default=str))
         else:
             sys.stdout.write(flags.to_markdown(d))
+        return 0
+    if args.cmd in ("active", "spouse"):
+        d = (leaders.active(args.days, args.limit, CONFIG) if args.cmd == "active"
+             else leaders.spouse(args.days, args.min_trades, args.limit, CONFIG))
+        if args.json:
+            print(json.dumps(d, indent=2, default=str))
+        else:
+            sys.stdout.write(leaders.active_markdown(d) if args.cmd == "active"
+                             else leaders.spouse_markdown(d))
+        return 0
+    if args.cmd == "peers":
+        if args.selftest:
+            peers.selftest(CONFIG)
+            return 0
+        d = peers.build(args.days, args.min_trades, cfg=CONFIG)
+        if args.json:
+            print(json.dumps({k: v for k, v in d.items() if k not in ("like", "filers")},
+                             indent=2, default=str))
+        else:
+            sys.stdout.write(peers.to_markdown(d))
+        return 0
+    if args.cmd == "scans":
+        if args.selftest:
+            scans.selftest(CONFIG)
+            return 0
+        if args.undo:
+            with db.connect(CONFIG.db_path) as conn:
+                print(f"removed {scans.undo(conn)} scan-read trades")
+            return 0
+        if args.survey:
+            d = scans.survey(CONFIG)
+            print(f"{d['filings']} scanned filings, {d['pages']} pages waiting; "
+                  f"read so far: {d['read'][0]} filings, {d['read'][1]} trades, ${d['read'][2]:.2f}")
+            for m, usd in d["estimate"].items():
+                print(f"  first-pass estimate on {m}: ${usd:.2f} (before retries)")
+            for name, n in d["members"][:15]:
+                print(f"  {n:3d}  {name}")
+            return 0
+        model = scans.ALIASES.get(args.model, args.model)
+        retry = None if args.retry == "none" else scans.ALIASES.get(args.retry, args.retry)
+        if args.trial:
+            scans.trial(CONFIG, model, retry, pages=args.trial)
+        else:
+            scans.run(CONFIG, model, retry, limit_docs=args.limit, budget=args.budget)
         return 0
     if args.cmd == "watch":
         return watch_cmd(args)
@@ -532,6 +615,7 @@ def main(argv=None) -> int:
                    assets.repair_tickers(CONFIG, quiet=args.quiet),
                    pipeline.enrich(CONFIG, rotate=args.rotate, quiet=args.quiet),
                    pipeline.tag_sectors(CONFIG, quiet=args.quiet),
+                   profiles.run(CONFIG, quiet=args.quiet),
                    pipeline.score_votes(CONFIG),
                    prices.compute(CONFIG, quiet=args.quiet)):
             if rc:

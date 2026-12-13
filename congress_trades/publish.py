@@ -92,7 +92,12 @@ def build_payload(conn, cfg=CONFIG) -> dict:
         sec = rec.get("sector") or "Unclassified"
         si = snames.setdefault(sec, len(snames))
         tmap[t] = [si, (rec.get("company") or "")[:60]]
-    return {"members": mlist, "urls": list(urls), "rows": out,
+    # ticker -> [wiki title, url, lead paragraph], for the stock view. Traded
+    # tickers only: the page has nothing to show for the rest.
+    traded = {r[1] for r in out if r[1]}
+    descs = {t: [p["wiki_title"] or "", p["wiki_url"] or "", p["extract"] or ""]
+             for t, p in db.all_profiles(conn).items() if t in traded}
+    return {"members": mlist, "urls": list(urls), "rows": out, "profiles": descs,
             "names": db.ticker_names(conn),
             "sectorNames": list(snames), "tickers": tmap,
             "committeeNames": list(cnames)}

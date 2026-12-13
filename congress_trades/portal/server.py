@@ -14,7 +14,7 @@ from urllib.parse import quote
 from urllib.parse import urlparse
 
 from ..config import CONFIG
-from .api import api_facets, api_member, api_names, api_ticker, api_timeline, api_top, api_trades, api_watch, stats, watch_set
+from .api import api_chamber, api_facets, api_late_months, api_member, api_names, api_ticker, api_timeline, api_top, api_trades, api_watch, stats, watch_set
 from .jobs import JOBS, MODE, REPORTS, pidfile, _prereq, _refresh, _report_args, _run, start_job, start_refresh
 from .models import PRESETS, model_current, model_list, model_save
 from .pages import STATIC, WEB, app_html, jobs_page, md_to_html, overview, report_page, shell
@@ -220,7 +220,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/timeline":
             self._json(api_timeline(q)); return
         if path == "/api/ticker":
-            self._json(api_ticker((q.get("symbol") or [""])[0], q)); return
+            self._json(api_ticker((q.get("symbol") or [""])[0], q,
+                                       allow_fetch=not MODE["read_only"])); return
+        if path == "/api/chamber":
+            self._json(api_chamber(q)); return
+        if path == "/api/late_months":
+            self._json(api_late_months(q)); return
         if path == "/api/member":
             self._json(api_member((q.get("name") or [""])[0])); return
         if path.startswith("/api/report/"):
@@ -264,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
                 (q.get("msg") or [""])[0][:200]), "jobs"))
             return
         if path == "/overview":
-            self._send(shell("Congress Trades", overview(), ""))
+            self._send(shell("Congressional Traders", overview(), ""))
             return
 
         self._send(shell("Not found", '<div class="err">No such page.</div>'), code=404)

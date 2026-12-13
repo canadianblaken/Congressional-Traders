@@ -27,9 +27,9 @@ reviewed once and committed to seed/committee_sectors.json as data.
 Nothing here calls a model at analysis time. `sectors_for_seat` is a dict lookup
 against the committed file; the generator runs only when asked:
 
-    congress-trades jurisdiction              # show the committed table
-    congress-trades jurisdiction --generate   # ask a model, diff, commit nothing
-    congress-trades jurisdiction --write      # commit what --generate proposed
+    congressional-traders jurisdiction              # show the committed table
+    congressional-traders jurisdiction --generate   # ask a model, diff, commit nothing
+    congressional-traders jurisdiction --write      # commit what --generate proposed
 
 Reviewing the diff is the point, so --generate keeps its raw answer in the cache
 and --write promotes it without calling a model again. Asking twice would cost
@@ -365,7 +365,7 @@ def generate(cfg=CONFIG, write: bool = False, limit: int = 0,
     if not rows:
         raise SystemExit(
             "member_committees is empty, so there is nothing to generate from. "
-            "Run\n  congress-trades enrich\nfirst.")
+            "Run\n  congressional-traders enrich\nfirst.")
     s = llm.settings()
     say(f"generating with {llm.preflight(s)}")
     if limit:
@@ -425,7 +425,7 @@ def generate(cfg=CONFIG, write: bool = False, limit: int = 0,
         _commit(results, s.model, say)
         return 0
     say(f"\nnothing committed. The proposal is in {cand}.")
-    say("Review the diff above, then run `congress-trades jurisdiction --write` "
+    say("Review the diff above, then run `congressional-traders jurisdiction --write` "
         "to commit it without asking again.")
     return 0
 
@@ -439,7 +439,7 @@ def promote(cfg=CONFIG, quiet: bool = False) -> int:
     except (OSError, ValueError):
         raise SystemExit(
             f"no proposal to commit ({cand} is missing or unreadable). Run\n"
-            "  congress-trades jurisdiction --generate\nfirst.")
+            "  congressional-traders jurisdiction --generate\nfirst.")
     # Re-apply the rules rather than trusting what the proposal was scored
     # against, for the same reason resolve keeps its raw proposals: the rules
     # are the part that keeps changing, and a rule added after a generate run
@@ -524,7 +524,7 @@ def to_markdown(cfg=CONFIG) -> str:
     table, c = load(), coverage(cfg)
     if not table:
         return ("# Committee jurisdiction\n\nNo table has been generated yet. "
-                "Run `congress-trades jurisdiction --generate`.\n")
+                "Run `congressional-traders jurisdiction --generate`.\n")
     L = [f"# Committee jurisdiction — {c['tagged']} of {c['table']} bodies "
          "carry one", "",
          f"Generated {c['generated'] or 'at an unknown date'} by "

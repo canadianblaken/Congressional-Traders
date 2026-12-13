@@ -50,6 +50,9 @@ def enrich(cfg: Config = CONFIG, rotate: int = 0, no_wiki: bool = False,
     you keep it current on a daily schedule without tripping Wikipedia's rate limit.
     """
     say = (lambda m: None) if quiet else (lambda m: print(f"  {m}", flush=True))
+    # Terms in office came later than the roster cache: fetch once to get them.
+    if not (cfg.cache_dir / "legislators_terms.json").exists():
+        refresh_roster = True
     idx = legislators.build_index(cfg, force=refresh_roster)
     try:
         comms = legislators.committees(cfg, force=refresh_roster)

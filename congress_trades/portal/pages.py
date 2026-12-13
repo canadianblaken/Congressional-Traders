@@ -182,7 +182,7 @@ def shell(title: str, body: str, current: str = "") -> bytes:
     return (f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>{html.escape(title)} - Congress Trades</title><style>{CSS}</style></head><body>
+<title>{html.escape(title)} - Congressional Traders</title><style>{CSS}</style></head><body>
 <h1>{html.escape(title)}</h1>
 <nav class="nav">{''.join(nav)}</nav>
 {bar}
@@ -295,6 +295,8 @@ def report_page(name: str, q: dict) -> str:
     if _refresh["running"]:
         body += ('<p class="note">A refresh is running, so these numbers are the '
                  'pre-refresh state until it commits.</p>')
+    if name == "alerts" and rc == 1:
+        rc = 0  # exit 1 = quiet day, a cron signal, not a failure
     if rc != 0 and not out.strip():
         return body + '<div class="err">The command produced nothing and exited non-zero.</div>'
     if rc != 0:
@@ -331,5 +333,6 @@ def app_html() -> bytes:
 STATIC = {"portal.css": "text/css; charset=utf-8",
           "common.css": "text/css; charset=utf-8",
           "portal.js": "text/javascript; charset=utf-8",
+          "views.js": "text/javascript; charset=utf-8",
           "common.js": "text/javascript; charset=utf-8"}
 

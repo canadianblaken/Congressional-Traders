@@ -55,7 +55,7 @@ def _roster(cfg: Config, force: bool = False) -> list[dict]:
     cache = cfg.cache_dir / "legislators.json"
     if not force and cache.exists() and time.time() - cache.stat().st_mtime < ROSTER_TTL:
         return json.loads(cache.read_text())
-    people = []
+    people, terms_out = [], {}
     for url, recent_only in ((CURRENT_URL, False), (HISTORICAL_URL, True)):
         r = requests.get(url, timeout=90, headers={"User-Agent": user_agent(cfg)})
         r.raise_for_status()
@@ -66,6 +66,11 @@ def _roster(cfg: Config, force: bool = False) -> list[dict]:
             if recent_only and (terms[-1].get("end") or "") < "2015-01-01":
                 continue
             t = terms[-1]
+            # Every term, not just the last: waits.py asks whether a trade was made
+            # in office, and a member can leave and come back (Suozzi did).
+            if m["id"].get("bioguide"):
+                terms_out[m["id"]["bioguide"]] = sorted(
+                    [x.get("start", ""), x.get("end") or "9999-12-31"] for x in terms)
             people.append({
                 "bioguide": m["id"].get("bioguide", ""),
                 "wikipedia": m["id"].get("wikipedia", ""),
@@ -85,6 +90,7 @@ def _roster(cfg: Config, force: bool = False) -> list[dict]:
             })
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(people))
+    (cfg.cache_dir / "legislators_terms.json").write_text(json.dumps(terms_out))
     return people
 
 
@@ -143,7 +149,7 @@ def match(idx: dict, name: str, chamber: str = "", state: str = "") -> dict | No
 
 
 def wiki_summary(cfg: Config, title: str, max_age: float | None = None,
-                 _last=[0.0]) -> dict:
+                 attempts: int = 4, timeout: float = TIMEOUT, _last=[0.0]) -> dict:
     """Wikipedia extract + thumbnail, cached on disk. Returns {} when unavailable.
 
     Wikimedia rate-limits anonymous callers hard (HTTP 429), so requests are spaced
@@ -164,12 +170,12 @@ def wiki_summary(cfg: Config, title: str, max_age: float | None = None,
         except ValueError:
             pass
     url = WIKI_SUMMARY + requests.utils.quote(title.replace(" ", "_"), safe="")
-    for attempt in range(4):
+    for attempt in range(attempts):
         gap = time.time() - _last[0]
         if gap < 0.6:
             time.sleep(0.6 - gap)
         try:
-            r = requests.get(url, timeout=TIMEOUT, headers={"User-Agent": user_agent(cfg)})
+            r = requests.get(url, timeout=timeout, headers={"User-Agent": user_agent(cfg)})
             _last[0] = time.time()
         except Exception as e:
             log.warning("wiki %s: %s", title, e)

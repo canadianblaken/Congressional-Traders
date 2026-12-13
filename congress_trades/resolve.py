@@ -36,9 +36,9 @@ Labels are held to a lower bar -- they are stored, never merged into the trades
 table, and `mix` only consults them for rows the deterministic classifier gave up
 on. Dropping the asset_labels table returns the project to parsed fact.
 
-    congress-trades resolve --dry-run      # see the proposals, write nothing
-    congress-trades resolve                # store labels; still no ticker writes
-    congress-trades resolve --apply        # also write verified tickers to trades
+    congressional-traders resolve --dry-run      # see the proposals, write nothing
+    congressional-traders resolve                # store labels; still no ticker writes
+    congressional-traders resolve --apply        # also write verified tickers to trades
 """
 from __future__ import annotations
 
