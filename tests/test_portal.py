@@ -69,7 +69,7 @@ def post(path, body=b"{}", headers=None):
 
 PAGES = ["/", "/jobs", "/page", "/feed.xml", "/r/compliance", "/r/flags", "/r/active", "/r/spouse", "/r/peers", "/r/scorecard?limit=5",
          "/static/portal.js", "/static/portal.css", "/static/common.js"]
-APIS = ["/status", "/api/stats", "/api/jobs", "/api/model", "/api/facets", "/api/names",
+APIS = ["/api/chamber", "/api/late_months", "/status", "/api/stats", "/api/jobs", "/api/model", "/api/facets", "/api/names",
         "/api/watch", "/api/trades?limit=3&watched=1",
         "/api/trades?limit=3&sort=alpha", "/api/timeline?days=365", "/api/top",
         "/api/ticker?symbol=NVDA", "/api/member?name=Nancy%20Pelosi"]
@@ -166,6 +166,43 @@ try:
         assert calls == [(_unseen[0], True)], "the portal's lookup is the quick one"
 finally:
     profiles.fetch_one = _real_fetch_one
+
+# --- filing waits: one person per seat, and every wait says if it looks wrong --------
+_c = sqlite3.connect(f"file:{CONFIG.db_path}?mode=ro", uri=True)
+_twice = _c.execute("""SELECT bioguide, MIN(member), MAX(member) FROM congress_members
+                        WHERE bioguide != '' GROUP BY bioguide HAVING COUNT(*) > 1
+                          AND SUM(member IN (SELECT member FROM congress_trades)) > 1
+                        LIMIT 1""").fetchone()
+_c.close()
+# A member filed under two spellings is one person, on the stock page and their own.
+d = json.loads(get("/api/ticker?symbol=" + top_ticker)[2])
+_who = [m["who"] for m in d["members"]]
+assert len(_who) == len(set(_who)), "a person listed twice"
+assert {"late", "med_wait", "flagged"} <= set(d["members"][0]), sorted(d["members"][0])
+assert {"concern", "note", "late"} <= set(d["trades"][0]), sorted(d["trades"][0])
+assert all(bool(t["note"]) == bool(t["concern"]) for t in d["trades"])
+if _twice:
+    from urllib.parse import quote
+    a = json.loads(get("/api/member?name=" + quote(_twice[1]))[2])
+    b = json.loads(get("/api/member?name=" + quote(_twice[2]))[2])
+    assert a["agg"]["n"] == b["agg"]["n"] and len(a["aliases"]) > 1, (a["agg"], b["agg"])
+m = json.loads(get("/api/member?name=Nancy%20Pelosi")[2])
+assert {"n", "late", "med", "flagged", "quarters", "trades"} <= set(m["waits"]), sorted(m["waits"])
+assert all({"ym", "on_time", "late", "flagged"} <= set(q) for q in m["waits"]["quarters"])
+# The seating chart: everyone who traded in the window, once each.
+ch = json.loads(get("/api/chamber?days=365")[2])
+assert ch["seats"] and len({s["who"] for s in ch["seats"]}) == len(ch["seats"])
+assert {"who", "member", "name", "party", "n", "net", "late", "med"} <= set(ch["seats"][0])
+assert sum(s["n"] for s in ch["seats"]) == ch["totals"]["trades"]
+assert 0 <= ch["totals"]["late"] <= ch["totals"]["trades"]
+assert ch["slowest"] and ch["recent"] and all("note" in r for r in ch["recent"])
+# Late filings per month, and who filed most of them.
+lm = json.loads(get("/api/late_months?days=730")[2])
+assert lm["rows"] and all(r["late"] <= r["total"] for r in lm["rows"])
+assert all({"ym", "total", "late", "top", "top_n"} <= set(r) for r in lm["rows"])
+# Explore rows carry the same verdict.
+t = json.loads(get("/api/trades?limit=5&late=1")[2])
+assert t["rows"] and all("concern" in r and "note" in r for r in t["rows"])
 
 httpd.shutdown()
 print(f"ok: {len(PAGES)} pages and {len(APIS)} API routes answer; static, origin, job "

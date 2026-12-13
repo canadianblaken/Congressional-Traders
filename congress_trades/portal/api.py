@@ -12,6 +12,7 @@ from .. import peers
 from .. import prices
 from .. import profiles
 from .. import scorecard
+from .. import waits
 from ..config import CONFIG
 
 # --- database summary --------------------------------------------------------
@@ -136,6 +137,7 @@ def api_trades(q: dict) -> dict:
         return {"rows": [], "total": 0, "error": str(e)}
     for r in out:
         r["alpha"] = scorecard.alpha(r["tx_type"], r["ret_90"], r["bench_90"])
+        _verdict(r)
     return {"rows": out, "total": total, "limit": limit, "offset": offset}
 
 
@@ -313,17 +315,6 @@ def api_ticker(sym: str, q: dict, allow_fetch: bool = True) -> dict:
                  FROM congress_trades t JOIN trade_returns r ON r.trade_id = t.id
                 WHERE t.ticker = ?""",
             (sym,)).fetchall() if r[0] is not None]
-        members = [dict(r) for r in conn.execute(
-            """SELECT t.member, COALESCE(m.full_name,'') full_name,
-                      COALESCE(m.party,'') party, COALESCE(m.chamber,t.chamber) chamber,
-                      COUNT(*) n,
-                      SUM(CASE WHEN LOWER(t.tx_type) LIKE 'b%' THEN 1 ELSE 0 END) buys,
-                      SUM(CASE WHEN LOWER(t.tx_type) LIKE 's%' THEN 1 ELSE 0 END) sells,
-                      SUM(CASE WHEN LOWER(t.tx_type) LIKE 'b%' THEN t.amount_min
-                               ELSE -t.amount_min END) net
-                 FROM congress_trades t LEFT JOIN congress_members m ON m.member = t.member
-                WHERE t.ticker = ? GROUP BY t.member ORDER BY n DESC""",
-            (sym,)).fetchall()]
         trades = [dict(r) for r in conn.execute(
             """SELECT t.id, t.member, COALESCE(m.full_name,'') full_name,
                       COALESCE(m.party,'') party, t.chamber, t.tx_type, t.tx_date,
@@ -359,7 +350,9 @@ def api_ticker(sym: str, q: dict, allow_fetch: bool = True) -> dict:
         med = alphas[k // 2] if k % 2 else (alphas[k // 2 - 1] + alphas[k // 2]) / 2
     for r in trades:
         r["alpha"] = scorecard.alpha(r["tx_type"], r["ret_90"], r["bench_90"])
-        r["lag_days"] = _lag_days(r["tx_date"], r["disclosed"])
+        _verdict(r)
+    members = sorted(_people(_wt()["by_ticker"].get(sym, [])), key=lambda m: -m["n"])
+    a["members"] = len(members)             # people, not spellings of their names
     if prof is None and allow_fetch:
         prof = profiles.fetch_one(CONFIG, sym, quick=True)
     profile = ({"title": prof.get("wiki_title", ""), "url": prof.get("wiki_url", ""),
@@ -375,13 +368,155 @@ def api_ticker(sym: str, q: dict, allow_fetch: bool = True) -> dict:
             "price": _price_trend(sym, marks)}
 
 
-def _lag_days(traded: str | None, disclosed: str | None) -> int | None:
-    """Days from the trade to its disclosure, or None when either date is unreadable."""
-    try:
-        return (dt.date.fromisoformat((disclosed or "")[:10])
-                - dt.date.fromisoformat((traded or "")[:10])).days
-    except ValueError:
-        return None
+# --- filing waits ----------------------------------------------------------------
+# Every trade's wait, judged once per database change by waits.py: whether it is
+# late, and whether it looks wrong (and why). Every view reads this one table, so a
+# trade flagged on the stock page is flagged in Explore and on the member page too.
+
+def _wt() -> dict:
+    def build():
+        conn = _ro()
+        try:
+            rows = waits.load(conn, CONFIG)
+        finally:
+            conn.close()
+        out = {"rows": rows, "by_id": {}, "by_ticker": {}, "by_member": {}}
+        for r in rows:
+            out["by_id"][r["id"]] = r
+            if r["ticker"]:
+                out["by_ticker"].setdefault(r["ticker"], []).append(r)
+            out["by_member"].setdefault(r["member"], []).append(r)
+        return out
+    return _cached("waits", build) or {"rows": [], "by_id": {}, "by_ticker": {}, "by_member": {}}
+
+
+def _verdict(r: dict) -> dict:
+    """Give one trade row (with its id) its wait, lateness and any doubt about it."""
+    w = _wt()["by_id"].get(r.get("id"))
+    r["lag_days"] = w["lag"] if w else waits.lag(r.get("tx_date"), r.get("disclosed"))
+    r["late"] = bool(w and w["late"])
+    r["concern"] = w["concern"] if w else None
+    r["note"] = w["note"] if w else ""
+    return r
+
+
+def _counted(rows) -> list[int]:
+    """The waits that mean something: readable, and not judged wrong or exempt."""
+    return [r["lag"] for r in rows
+            if r["lag"] is not None and r["concern"] not in waits.NOT_LATE]
+
+
+def _sign(t) -> int:
+    t = (t or "").lower()
+    return 1 if t.startswith("b") else -1 if t.startswith("s") else 0
+
+
+def _people(rows) -> list[dict]:
+    """Trades grouped by person: a member filed under two spellings is one seat."""
+    by: dict[str, list] = {}
+    for r in rows:
+        by.setdefault(r["who"], []).append(r)
+    out = []
+    for who, rs in by.items():
+        names: dict[str, int] = {}
+        for r in rs:
+            names[r["member"]] = names.get(r["member"], 0) + 1
+        med = waits.median(_counted(rs))
+        out.append({"who": who, "member": max(names, key=names.get), "name": rs[0]["name"],
+                    "full_name": rs[0]["name"], "party": (rs[0]["party"] or "")[:1],
+                    "chamber": rs[0]["chamber"], "n": len(rs),
+                    "buys": sum(1 for r in rs if _sign(r["tx_type"]) > 0),
+                    "sells": sum(1 for r in rs if _sign(r["tx_type"]) < 0),
+                    "net": sum((r["amount_min"] or 0) * _sign(r["tx_type"]) for r in rs),
+                    "late": sum(1 for r in rs if r["late"]),
+                    "flagged": sum(1 for r in rs if r["concern"]),
+                    "med_wait": med, "med": med})
+    return out
+
+
+def _dated(r) -> str:
+    return (r.get("disclosed") or r.get("tx_date") or "")[:10]
+
+
+def _cut(q: dict, default: str = "365") -> str:
+    days = (q.get("days") or [default])[0]
+    if re.fullmatch(r"\d{1,5}", days) and int(days):
+        return (dt.date.today() - dt.timedelta(days=int(days))).isoformat()
+    return ""
+
+
+def _member_waits(names: list[str], recent: list[dict]) -> dict:
+    """One person's record of going public: totals, and each quarter's disclosures
+    split into on time and late, so a batch of old trades filed at once shows up as
+    the spike it is."""
+    by = _wt()["by_member"]
+    rs = [r for n in names for r in by.get(n, [])]
+    quarters: dict[str, dict] = {}
+    for r in rs:
+        d = _dated(r)
+        if not d:
+            continue
+        k = f"{d[:4]}Q{(int(d[5:7]) - 1) // 3 + 1}"
+        q = quarters.setdefault(k, {"ym": k, "on_time": 0, "late": 0, "flagged": 0})
+        q["late" if r["late"] else "on_time"] += 1
+        q["flagged"] += bool(r["concern"])
+    return {"n": len(rs), "late": sum(1 for r in rs if r["late"]),
+            "flagged": sum(1 for r in rs if r["concern"]),
+            "med": waits.median(_counted(rs)),
+            "quarters": [quarters[k] for k in sorted(quarters)], "trades": recent}
+
+
+def api_chamber(q: dict) -> dict:
+    """Everyone who disclosed a trade in the window, one seat per person, with how
+    they traded and how long they took to say so; plus the window's totals, the
+    slowest filers and the newest disclosures."""
+    if not CONFIG.db_path.exists():
+        return {"seats": [], "totals": {}, "slowest": [], "recent": []}
+    cut = _cut(q)
+    ch = (q.get("chamber") or [""])[0]
+    rows = [r for r in _wt()["rows"] if _dated(r) >= cut
+            and (ch not in ("House", "Senate") or r["chamber"] == ch)]
+    seats = _people(rows)
+    lags = _counted(rows)
+    slowest = sorted((s for s in seats if s["late"]), key=lambda s: (-s["late"], -s["n"]))[:8]
+    recent = sorted(rows, key=lambda r: (_dated(r), r["id"]), reverse=True)[:8]
+    return {"since": cut, "seats": seats,
+            "totals": {"trades": len(rows), "late": sum(1 for r in rows if r["late"]),
+                       "flagged": sum(1 for r in rows if r["concern"]),
+                       "counted": len(lags), "med": waits.median(lags), "people": len(seats),
+                       "latest": max((_dated(r) for r in rows), default="")},
+            "slowest": slowest,
+            "recent": [{k: r[k] for k in ("id", "member", "name", "party", "ticker", "tx_type",
+                                          "tx_date", "disclosed", "amount_min", "lag",
+                                          "late", "concern", "note")} for r in recent]}
+
+
+def api_late_months(q: dict) -> dict:
+    """Disclosures per month, how many were late, and who filed the most late ones:
+    late filings come in bursts, and a burst is usually one member's backlog."""
+    if not CONFIG.db_path.exists():
+        return {"rows": []}
+    cut = _cut(q, "730")
+    months: dict[str, dict] = {}
+    for r in _wt()["rows"]:
+        d = _dated(r)
+        if not d or d < cut:
+            continue
+        m = months.setdefault(d[:7], {"ym": d[:7], "total": 0, "late": 0, "flagged": 0,
+                                      "_by": {}})
+        m["total"] += 1
+        m["flagged"] += bool(r["concern"])
+        if r["late"]:
+            m["late"] += 1
+            k = (r["name"], r["member"])
+            m["_by"][k] = m["_by"].get(k, 0) + 1
+    rows = []
+    for k in sorted(months):
+        m = months[k]
+        by = m.pop("_by")
+        top = max(by, key=by.get) if by else ("", "")
+        rows.append({**m, "top": top[0], "top_member": top[1], "top_n": by.get(top, 0)})
+    return {"since": cut, "rows": rows}
 
 
 def api_member(name: str) -> dict:
@@ -391,6 +526,13 @@ def api_member(name: str) -> dict:
         row = conn.execute(
             "SELECT * FROM congress_members WHERE member = ?", (name,)).fetchone()
         prof = dict(row) if row else {}
+        names = [name]
+        if prof.get("bioguide"):
+            names = [r[0] for r in conn.execute(
+                "SELECT member FROM congress_members WHERE bioguide = ? ORDER BY member",
+                (prof["bioguide"],))] or [name]
+        prof["aliases"] = names
+        inn = f"({','.join('?' * len(names))})"
         if prof.get("bioguide"):
             prof["committees"] = [dict(r) for r in conn.execute(
                 "SELECT name, rank FROM member_committees WHERE bioguide = ?"
@@ -403,7 +545,7 @@ def api_member(name: str) -> dict:
                       SUM(CASE WHEN LOWER(t.tx_type) LIKE 's%' THEN 1 ELSE 0 END) sells,
                       SUM(t.amount_min) vol,
                       AVG(JULIANDAY(t.disclosed) - JULIANDAY(t.tx_date)) lag
-                 FROM congress_trades t WHERE t.member = ?""", (name,)).fetchone()
+                 FROM congress_trades t WHERE t.member IN """ + inn, names).fetchone()
         prof["agg"] = dict(agg) if agg else {}
         prof["top"] = [dict(r) for r in conn.execute(
             """SELECT ticker, COUNT(*) n,
@@ -411,10 +553,19 @@ def api_member(name: str) -> dict:
                                WHEN LOWER(tx_type) LIKE 's%' THEN -amount_min
                                ELSE 0 END) net
                  FROM congress_trades
-                WHERE member = ? AND ticker != '' GROUP BY ticker
-                ORDER BY n DESC LIMIT 12""", (name,)).fetchall()]
+                WHERE member IN """ + inn + """ AND ticker != '' GROUP BY ticker
+                ORDER BY n DESC LIMIT 12""", names).fetchall()]
+        recent = [dict(r) for r in conn.execute(
+            """SELECT t.id, t.ticker, t.asset_name, t.tx_type, t.tx_date, t.disclosed,
+                      t.amount_range, t.amount_min, COALESCE(t.owner,'') owner, t.doc_url
+                 FROM congress_trades t WHERE t.member IN """ + inn + """
+                ORDER BY COALESCE(NULLIF(t.disclosed,''), t.tx_date) DESC, t.id DESC
+                LIMIT 40""", names).fetchall()]
         prof["annual"] = annual.member_summary(conn, name)
         conn.close()
+        for r in recent:
+            _verdict(r)
+        prof["waits"] = _member_waits(names, recent)
         prof["compliance"] = _member_compliance(name)
         prof["finance"] = _member_finance(prof.get("bioguide"))
         prof["score"] = _member_score(name)
